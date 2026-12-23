@@ -66,9 +66,11 @@ impl Feature for Feat {
                 Some(form) => crate::add::part_of(state, form, &text, cx),
                 None => Effects::none(),
             },
+            Msg::Making(kind, n) => crate::add::making(state, kind, n, cx),
             Msg::SeedCode(code) => crate::add::seed_code(state, code, cx),
             Msg::Pasted(ticket, answer) => crate::sample::pasted(state, ticket, answer, cx),
             Msg::Added(done) => added(state, done, cx),
+            Msg::StringTaken(taken) => crate::wanted::taken(state, taken),
             Msg::File(id) => {
                 let ticket = state.filing.begin();
                 Effects::none().change(ReadFile(id), ticket, |ticket, done| {
@@ -99,6 +101,14 @@ impl Feature for Feat {
         if let Notice::Left = notice {
             state.paste.forget();
             state.from_vault.forget();
+            // A correction is of one visit: the tick is off when the form opens again, and what was
+            // typed stays with the marks of the strings in.
+            state.correction.leave();
+            // So is a check, and the string checked goes on leaving.
+            crate::add::adding_again(state, cx);
+            state.making = None;
+            state.rest_n = 0;
+            state.ways.take_unreadable(false);
         }
         // Left for the spend it was begun for with a key refused or with nothing typed: a refused
         // key is dropped, and Add a key opened next is for itself.
@@ -145,7 +155,8 @@ impl Feature for Feat {
                 Some(Refusal::Unchecked)
             }
             Msg::Press(Press::Add) => blocked(state, view, false),
-            Msg::Press(Press::Recover) => blocked(state, view, true),
+            // The one string a backup waits for is given again, to what proves it now.
+            Msg::Press(Press::Recover) => blocked(state, view, !state.wanted_is_in()),
             // A stick in is not refused here: the press waits for it to be pulled, as the Seed
             // card's does (F357).
             Msg::Press(Press::KruxScan | Press::KruxFile(_)) => {
@@ -164,6 +175,10 @@ impl Feature for Feat {
                 | Press::Passphrase
                 | Press::Scan
                 | Press::Stick
+                | Press::Correct(_)
+                | Press::Check(_)
+                | Press::More(_)
+                | Press::Retype
                 | Press::Keep
                 | Press::Replace
                 | Press::Words(_)
@@ -184,11 +199,13 @@ impl Feature for Feat {
             | Msg::Begin(_)
             | Msg::Pasted(..)
             | Msg::Form(_)
+            | Msg::Making(..)
             | Msg::FormKept(_)
             | Msg::Brought(_)
             | Msg::File(_)
             | Msg::FileRead(..)
             | Msg::Added(_)
+            | Msg::StringTaken(_)
             | Msg::VaultKey { .. } => None,
         }
     }
@@ -221,7 +238,7 @@ pub(crate) fn blocked(state: &State, view: &View<'_>, recovering: bool) -> Optio
     let form = state.form();
     if recovering
         && matches!(form, Form::Slip39 | Form::Codex32 | Form::Xor)
-        && !state.parts.ready(form)
+        && !(state.parts.ready(form) && state.goes_on())
     {
         return Some(Refusal::NotReady);
     }

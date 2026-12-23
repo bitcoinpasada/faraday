@@ -338,8 +338,9 @@ working, and every computed cell opens to what made it (§6.4, §7.4).
   against python-codex32's decoder (F79,
   `tools/crosscheck/area_codex32_correct.py`) over that corpus and random
   damage up to and past the bound.
-- **§8.4's screens** (C7), `app/features/faraday-codex-shares`:
-  `Correction`, which a codex32 form holds, fresh with the tick off each
+- **§8.4's screens** (C7), `app/parts/faraday-ways-in` (`correct.rs`):
+  `Correction`, which Add a key's codex32 form and the Seed card of My seed
+  makes my wallet hold, fresh with the tick off each
   time the form opens. Its `offer` makes the one decode, with a string of
   the set already in as `held`; a refusal is its own line (no correction
   within the bound, too many unreadable boxes, boxes 4 to 8 fixed by the
@@ -353,13 +354,31 @@ working, and every computed cell opens to what made it (§6.4, §7.4).
   read by `Codex32::parse` like any string typed. A string taken carries
   its mark (`Mark::Corrected`, "Share entry corrected"; `Mark::Repaired`,
   "Share repairs unchecked", the string "Repaired, not checked"), and the
-  key the strings make carries the strongest (`key_mark`, `KeyMarks` by
-  fingerprint, never removed). `screen.rs` draws the tick's row, the
-  panel in place of the form's field and the line beside a fingerprint;
-  drawing works nothing out, and a press, a key or a frame does no costly
-  work (`faraday/faraday-core/tests/all/codex32_correct.rs`). The codex32
-  form does not hold it yet: the tick, `?` on the keyboard and the
-  fingerprint's line appear once the form (C5, C6) carries it.
+  key the strings make goes to the session with the strongest
+  (`KeyInput::Corrected`), which keeps it by fingerprint until a lock and
+  never weakens it (`Read::key_mark`). `faraday-present`'s `correction`
+  draws the tick's row, the panel in place of the form's field, the line
+  under a repaired string and the key's line: on the session pane, on
+  Wallets and on a wallet's chart. Drawing works nothing out; the one
+  decode is the press's that adds the string. The form's line takes `?`
+  only while the tick is on, a string scanned into the form is offered a
+  correction as one typed is, and leaving the page turns the tick off,
+  the strings in and their marks staying. Back over what it shows is
+  **Check the boxes**, and the bar names it so; on `main` Back left the
+  page, and the string had to be typed again for one press. A sheet over
+  the page closes first. A keyboard's Escape is the same, but in the
+  re-entry the first Escape leaves the field and the second is **Check
+  the boxes**. The keyboard on screen is the codex32 one, with `?` while
+  the tick is on and without it in the re-entry; it has the `1` of `ms1`,
+  which `main`'s lacked. The difference is on purpose: without it no whole
+  string could be typed there. The Seed card's Result says the
+  mark beside the fingerprint, and Keep this key loads the key with it
+  (`KeepCheck`), which `main`'s did not. A stick put in takes a proposal
+  and a string checked off either form with the line. Tested in
+  `app/features/faraday-add-key/src/correct_tests.rs`,
+  `app/features/faraday-seed-checks/src/parts_tests.rs`, the wallet's chart
+  in `app/features/faraday-wallets/src/tests.rs` and, by presses, in the
+  device's and Faraday Demo's `codex32_correct.rs`.
 - **Make codex32 shares** (C5, §6, §7), the feature
   `app/features/faraday-codex-shares` (`state.rs` and `update.rs`, the
   flow's state and presses; `present.rs`, its cards), opened from New key's Start card
@@ -442,15 +461,25 @@ working, and every computed cell opens to what made it (§6.4, §7.4).
   correction of §8.4 (C7): the tick above the field, the panel in its
   place, "Repaired, not checked" under a repaired string, and the key's
   mark kept by fingerprint on the session (`Session::key_marks`). Tested
-  in `faraday/faraday-core/tests/all/codex32_forms.rs`. Once a string of
+  in `app/features/faraday-add-key/src/correct_tests.rs` and
+  `more_tests.rs`. Once a string of
   a split set is in, the form offers **Make the rest** (§8.1 step 2) and
   **Add a share** (§8.2); pressed before the last of the k strings, the
   k strings then open Make codex32 shares on them in place of loading the
-  key (`Codex32Make::given`, `forms::C32Press`). The form is reached from
+  key (`Make::given`, `faraday-add-key`'s `More`). The form is reached from
   Add a key, from New key's Start card (Type codex32 strings), from Tools'
   codex32 tile, and from Make codex32 shares' Entropy card, whose **Type
   shares made by hand** (§6.3, §5.3) goes on to the form with Make the
-  rest pressed and the strings in all the Scheme card's. New key's Start
+  rest pressed and the strings in all the Scheme card's. With either
+  pressed the strings wait for k typed: neither the secret alone nor what
+  an open vault keeps then loads the key, by Enter or Add key either,
+  since a key loaded closes the form with its strings, and the rest could
+  no longer be made from them. Pressed off, the key loads. Where the cards
+  still hold a set whose key is not locked in, they ask before it goes:
+  Discard brings them up on the strings just typed, Keep going leaves them
+  on the set they hold. Begun for Make a new wallet, Lock in fills its
+  slot.
+  New key's Start
   card then reads "Add a key you have · Type codex32 strings". Its first card is the
   strings it is made from and, for Make the rest, how many strings in all
   (one more than k, at least), for Add a share the index, the next unused
@@ -563,17 +592,27 @@ working, and every computed cell opens to what made it (§6.4, §7.4).
   string a vault takes that is not here, and its Make card says "Share D
   of name is not here" with **Type share D from its copy**: Add a key
   opens on its codex32 form ("Type share D of name"), with its checks and
-  correction, and takes that string only. A string of another set ("…
+  correction, and takes that string only. (Where the string's key is not
+  loaded the card says **Add the key from its copy** instead, and the set
+  typed there loads the key with its strings.) A string of another set ("…
   is not of set name"), another share of the set ("Share C · id name · 2
   needed is not share D of name"), or, where `k` strings of the set are
   here to rebuild it (the key's and the open vaults'), of another seed
   ("Share D of name is of another seed than fab6868a"), is refused and
   nothing is kept or written (`OpenVaults::codex32_of_seed`). A string an
   open vault keeps at an index the key's facts mark destroyed (or of
-  another length) neither proves nor is kept. Once kept,
-  the copy goes on (`Faraday::c32_round_take`,
-  `app/features/faraday-backups-list`; tested in
-  `faraday/faraday-core/tests/all/codex32_round.rs`). At every unlock the share records
+  another length) neither proves nor is kept. Where fewer than `k` strings
+  of the set are here ("Share D of name cannot be checked against the key
+  with the strings here") the string stays in the form and another share of
+  the set typed after it proves it, or **Add key** gives it again once a
+  vault with the others is unlocked. Where the two typed make another seed
+  neither is kept, and what is said names both, as the second may be the
+  wrong one. A key that knew no set, as one loaded
+  from its words, takes the plan's set with its first string proved, and so
+  does one that knew another set, whose strings go only then: the proof
+  reads the plan's set alone, and a string not proved changes nothing. Once
+  kept, the copy goes on (`session::TakeString`, `app/features/faraday-add-key`'s
+  `wanted.rs`, the flow's `round_copy.rs`). At every unlock the share records
   of all open vaults are gathered (`OpenVaults::gather_codex32`,
   `core/faraday-keys/src/vault/`): a key held keeps its strings; a key
   not held loads once `k` strings of one set are in and the seed they
@@ -1723,7 +1762,8 @@ share moved in by the person stays the same way. A share the plan
 keeps in another vault goes only where the string is held elsewhere, by
 this session or by another open vault; otherwise it stays as a kept extra,
 the save names the share and that it stays, and the vault's item is done
-without it. The vault the plan keeps the string in stays not done, which
+without it (the flow's **Copy the key** stops instead and names it, as no
+item says it after the lock). The vault the plan keeps the string in stays not done, which
 asks for the string there: its save names the string it lacks, and once
 the string is placed there, the next save of the first vault takes the share
 out. It stays too, named, where the plan of another wallet in the vault
@@ -1741,7 +1781,12 @@ it is proved with the key's other strings, never with the vaults' own
 or read from a vault, take the place of one its key keeps, or prove itself
 with others while the key's own are left out (`Keys::keep_codex32`). The plan's own is held, and nothing is asked of
 a person whose one copy of it is there. Another is not: Save into asks
-before it replaces it, once the plan's string is here. Where it can be
+before it replaces it, once the plan's string is here, and the flow's
+**Copy the key**, which asks nothing, stops on it with both left as they
+are: "Home holds another share A of name than the key loaded". A string
+this backup put in a vault is the plan's: a key loaded that says it is
+another is of other papers, and the copy stops there too, whatever the
+vault to be filled holds. Where it can be
 neither compared nor proved it is not known, the item is not done with it
 there, and its save says so and what to do: load the key, or type the
 string in the item. What was found of a record holds for that record while

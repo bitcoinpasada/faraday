@@ -53,6 +53,8 @@ mod selftest_toast;
 // Marked again so the layer lint reads it as test-only: it presses the flows' Continue.
 #[cfg(test)]
 mod backup_release;
+#[cfg(test)]
+mod backup_round;
 mod backup_scan_waits;
 mod backup_seed_files;
 mod backup_sticks_read_back;
@@ -79,6 +81,7 @@ mod convert_set;
 #[cfg(test)]
 mod convert_sources;
 // Marked again so the layer lint reads it as test-only: it presses Convert's Save and Check my copy.
+mod codex32_correct;
 mod codex32_sheets;
 mod codex32_slot_held;
 #[cfg(test)]

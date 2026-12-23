@@ -87,8 +87,6 @@ macro_rules! words_codex32 {
     codex32_correct_suggest: "Suggest corrections",
     /// Title over a proposal's pairs.
     codex32_correct_possible: "Possible correction",
-    /// One box a proposal changes: `{}` the box, counted from 1 at `m`, what it was, what it would be.
-    codex32_correct_pair: "Box {} · {} → {}",
     /// The page of pairs on show: `{}` the page, `{}` how many.
     codex32_correct_page: "Page {} of {}",
     /// Button: the proposal's previous page.
@@ -659,6 +657,8 @@ macro_rules! words_codex32 {
     c32_round_other_share: "{} is not share {} of {}",
     /// A string typed of the set's header whose seed is another. `{}`: the index, the identifier, the key's fingerprint.
     c32_round_other_seed: "Share {} of {} is of another seed than {}",
+    /// The string wanted and those typed after it make another seed than the key's. `{}`: the index, the identifier, the key's fingerprint.
+    c32_round_not_together: "Share {} of {} and the shares typed after it do not make key {}. Type them again",
     /// A string of the set at the index wanted that cannot be proved the key's. `{}`: the index, the identifier.
     c32_round_unproved: "Share {} of {} cannot be checked against the key with the strings here",
     /// The key the string is of is not loaded. `{}`: its fingerprint.

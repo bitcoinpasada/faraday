@@ -114,8 +114,26 @@ pub trait Read {
     fn own_counts(&self) -> OwnCounts {
         OwnCounts::default()
     }
+    /// What the key of `fp` carries where a codex32 string it was loaded from went in by a
+    /// correction (`docs/CODEX32.md` §8.4), for as long as the session lasts.
+    fn key_mark(&self, _fp: Fingerprint) -> Option<Mark> {
+        None
+    }
     /// Counts every change to what the session holds; a memo's key (04, V13).
     fn edits(&self) -> Edits;
+}
+
+/// What a codex32 string, or the key it made, carries once it went in by a correction
+/// (`docs/CODEX32.md` §8.4). It never goes: a fingerprint matched later beside it does not remove
+/// it. The stronger is the greater.
+#[derive(Public, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub enum Mark {
+    /// The paper was right, the typing wrong: the changed boxes were typed again from the paper
+    /// and matched ("Share entry corrected").
+    Corrected,
+    /// The paper itself was repaired, or its unreadable boxes filled from the checksum: nothing
+    /// read them ("Share repairs unchecked").
+    Repaired,
 }
 
 /// What the session shows of a key: public data only.
@@ -950,6 +968,29 @@ pub enum KeyInput {
     /// The key of a codex32 set made here, taken from its finished work set: a wiping type,
     /// moved in.
     Codex32(faraday_keys::CodexKey),
+    /// Such a key, of codex32 strings one of which went in by a correction: what the key carries
+    /// from then on, taken in with it so that it is never in the session without it.
+    Corrected(Box<KeyInput>, Mark),
+}
+
+impl KeyInput {
+    /// What the key carries where a string of it was corrected.
+    #[must_use]
+    pub fn mark(&self) -> Option<Mark> {
+        match self {
+            KeyInput::Corrected(_, mark) => Some(*mark),
+            _ => None,
+        }
+    }
+
+    /// The key with what its strings carry, if anything.
+    #[must_use]
+    pub fn marked(self, mark: Option<Mark>) -> KeyInput {
+        match mark {
+            Some(mark) => KeyInput::Corrected(Box::new(self), mark),
+            None => self,
+        }
+    }
 }
 
 /// Why a `Draw` gives no bytes.
@@ -1114,7 +1155,12 @@ pub struct AddChild {
 /// Keep this key for a check: the check a flow's store gave up, moved in whole (the key and what
 /// it was read from; never `Clone`, not `Debug`, wiped as it drops). `main`'s `Keys::check_keep`
 /// and `check_keep_codex32`.
-pub struct KeepCheck(pub faraday_keys::TakenCheck);
+pub struct KeepCheck {
+    /// The check taken of the key.
+    pub taken: faraday_keys::TakenCheck,
+    /// What the key carries where a string of it came by a correction (`docs/CODEX32.md` §8.4).
+    pub mark: Option<Mark>,
+}
 
 /// `KeepCheck`'s refusal: `main`'s refusal, and the check moved back whole where it was not kept,
 /// for the flow to hold again. A session that is moving (the lock that follows wipes all) and a
@@ -2140,6 +2186,72 @@ pub enum StringsKept {
     Differs,
 }
 
+/// The one codex32 string a backup's round after its lock takes for a vault and does not find: what
+/// tells it, from the plan the flow keeps (`main`'s `plan::codex32::Wanted`). Public facts.
+#[derive(Public, PartialEq, Eq)]
+pub struct WantedString {
+    /// The master fingerprint of the key it is of.
+    pub key: Fingerprint,
+    /// How many strings rebuild the seed.
+    pub threshold: u8,
+    /// The set's identifier, four characters in lower case.
+    pub identifier: Text,
+    /// Each string's length in characters.
+    pub length: u8,
+    /// How many strings of the set exist whose index is not known.
+    pub unknown: u8,
+    /// The share indices of the plan's strings, each a character in lower case.
+    pub indices: Vec<u8>,
+    /// The share index of the one wanted.
+    pub index: u8,
+}
+
+impl WantedString {
+    /// The set, as a key keeps it.
+    #[must_use]
+    pub fn set(&self) -> faraday_vault::codex32::SetFacts {
+        let made = faraday_vault::codex32::State::Made;
+        faraday_vault::codex32::SetFacts {
+            threshold: self.threshold,
+            identifier: <[u8; 4]>::try_from(self.identifier.as_bytes()).unwrap_or_default(),
+            length: self.length,
+            unknown: self.unknown,
+            strings: self.indices.iter().map(|&i| (i, made)).collect(),
+        }
+    }
+
+    /// The share's letter, as shown.
+    #[must_use]
+    pub fn letter(&self) -> Text {
+        Text::from_char(char::from(self.index.to_ascii_uppercase())) // public text: a string's letter
+    }
+}
+
+/// Keep with a held key the one codex32 string typed from its copy for a backup's round after the
+/// lock (`docs/CODEX32.md` §9.5; `main`'s `c32_round_take`): proved to be of the key with those typed
+/// after it, the strings the key keeps and the open vaults', and kept only then. The plan's set
+/// becomes what the key says of its set where it knew none or another. One not kept changes nothing.
+pub struct TakeString {
+    /// The string asked for.
+    pub wanted: WantedString,
+    /// The string typed, then those of its set typed after it to prove it, moved in.
+    pub strings: Vec<SecretText>,
+}
+
+/// What became of the string of a [`TakeString`].
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum StringTaken {
+    /// The key keeps it.
+    Kept,
+    /// It is of another seed.
+    OtherSeed,
+    /// It cannot be told: too few strings of the set are here, or the key keeps another in its
+    /// place.
+    Unproved,
+    /// The key is not here.
+    NoKey,
+}
+
 /// Why a [`RecordSet`] recorded nothing.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum RecordRefusal {
@@ -2271,6 +2383,8 @@ pub enum Change {
     RecordSet(RecordSet),
     /// Keeps strings of a key's codex32 set with the key.
     KeepStrings(KeepStrings),
+    /// Keep the one string a backup's round asks for with its key.
+    TakeString(TakeString),
     /// Reads a Lightning node from an aezeed or an `hsm_secret` file.
     ReadNode(ReadNode),
 }
@@ -2391,6 +2505,8 @@ pub enum Done {
     RecordSet(Result<(), RecordRefusal>),
     /// How a [`KeepStrings`] ended.
     KeepStrings(StringsKept),
+    /// How a [`TakeString`] ended.
+    TakeString(StringTaken),
     /// The node read, or why none was.
     ReadNode(Result<faraday_keys::lightning::Node, NodeRefusal>),
 }
@@ -2453,6 +2569,7 @@ change!(Session, ForgetSet => (), ());
 change!(Session, LoadVaultKey => Result<Fingerprint, VaultKeyRefusal>, Err(VaultKeyRefusal::Stopped));
 change!(Session, RecordSet => Result<(), RecordRefusal>, Err(RecordRefusal::Moving));
 change!(Session, KeepStrings => StringsKept, StringsKept::Nothing);
+change!(Session, TakeString => StringTaken, StringTaken::Unproved);
 change!(Session, ReadNode => Result<faraday_keys::lightning::Node, NodeRefusal>, Err(NodeRefusal::Stopped));
 
 /// Read a Lightning node key from an LND aezeed or a Core Lightning `hsm_secret` file in Files,

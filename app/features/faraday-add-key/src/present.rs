@@ -9,7 +9,7 @@ use faraday_strings::Strings;
 use faraday_text::Text;
 
 use crate::model::Fills;
-use crate::state::{Back, Problem, XprvRead};
+use crate::state::{Back, More, Problem, XprvRead};
 use crate::{AddKey, Model, Msg, Press, Refusal, State};
 
 /// What a key added says.
@@ -62,7 +62,7 @@ impl Worded for Refusal {
 impl Refused for Refusal {}
 
 /// What the last refusal says.
-fn problem_text(p: &Problem, s: &'static Strings) -> Text {
+fn problem_text(p: &Problem, begun: &crate::Begin, s: &'static Strings) -> Text {
     match p {
         Problem::Slot(why) => Text::of(match why {
             faraday_ways_in::SlotRefusal::NotAKey => s.app_not_wallet_key,
@@ -99,6 +99,10 @@ fn problem_text(p: &Problem, s: &'static Strings) -> Text {
                 Text::fill(s.forms_hex_length, &[&Text::num(*n as u64)])
             }
         },
+        Problem::Unwanted(why) => begun
+            .string
+            .as_ref()
+            .map_or_else(Text::new, |w| crate::wanted::words(why, w, s)),
         Problem::Keys(r) => faraday_present::refused::refusal_words(s, r),
         Problem::PastedCount(n) => Text::fill(
             s.paste_words_count,
@@ -193,6 +197,10 @@ fn line_field<'s>(state: &'s State, view: &View<'s>) -> faraday_organisms::Field
         ),
         |p| Press::Ways(faraday_ways_in::Press::Field(p)),
         faraday_organisms::KeyFn::new(faraday_organisms::Typing::Private, Press::Line)
+            .of(faraday_present::correction::line_kind(
+                &state.correction,
+                state.form(),
+            ))
             .tab(faraday_ways_in::tab_ready(&state.ways)),
     )
 }
@@ -211,7 +219,10 @@ impl Present for AddKey {
             Back::EmptySlot => Some(s.entry_add_key),
             _ => None,
         };
+        let string = state.wanted_string();
+        let string = string.map(|w| Text::fill(s.c32_round_heading, &[&w.letter(), &w.identifier]));
         blocks.push(Block::Heading(match asked.zip(state.begun.wanted) {
+            _ if string.is_some() => Shown::made(string.unwrap_or_default()),
             Some((line, fp)) => {
                 Shown::made(Text::fill(line, &[&Text::formatted(format_args!("{fp}"))]))
             }
@@ -250,7 +261,15 @@ impl Present for AddKey {
             return Model(Content(blocks), None, Fills::default());
         }
         if matches!(form, Form::Slip39 | Form::Codex32 | Form::Xor) {
-            blocks.extend(faraday_present::parts_in(&state.parts, form));
+            blocks.extend(faraday_present::parts_in_marked(&state.parts, form, |s| {
+                state.correction.mark_of(s)
+            }));
+        }
+        if state.corrects() {
+            blocks.push(faraday_present::correction::tick(
+                &state.correction,
+                Press::Correct,
+            ));
         }
         if state.typed() {
             let words = if matches!(form, Form::Words | Form::Electrum) {
@@ -276,11 +295,64 @@ impl Present for AddKey {
             blocks.extend(xprv_facts(f, s));
         }
         if let Some(p) = &state.problem {
-            blocks.push(Block::Refused(Shown::made(problem_text(p, s))));
+            blocks.push(Block::Refused(Shown::made(problem_text(
+                p,
+                &state.begun,
+                s,
+            ))));
         }
-        if state.ways.types_in_field() {
+        if state.already {
+            blocks.push(Block::Heading(Shown::plain(s.codex32_form_already_in)));
+        }
+        // What the correction shows stands in place of the line.
+        let correcting = state.correction.is_open();
+        if correcting {
+            let keys =
+                faraday_organisms::KeyFn::new(faraday_organisms::Typing::Private, Press::Line);
+            blocks.extend(faraday_present::correction::blocks(
+                &state.correction,
+                Press::Correct,
+                (keys, gate(state, view, Press::Retype)),
+            ));
+        }
+        if state.ways.types_in_field() && !correcting {
             blocks.push(Block::Field(line_field(state, view)));
             blocks.extend(faraday_present::never_real_seed(view.mode.online));
+        }
+        if state.corrects() {
+            blocks.extend(faraday_present::check_string::found(
+                &state.checking,
+                crate::CHECKED,
+                Press::Check,
+            ));
+            let more = [
+                (More::Rest, s.c32r_make_the_rest),
+                (More::Share, s.c32r_add_a_share),
+            ];
+            let mut ways: Vec<_> = more
+                .into_iter()
+                .filter(|_| state.offers_more())
+                .map(|(kind, label)| {
+                    let chosen = state.making == Some(kind);
+                    button(
+                        state,
+                        view,
+                        label,
+                        Style::Outlined,
+                        Press::More(kind),
+                        chosen,
+                    )
+                })
+                .collect();
+            ways.push(faraday_present::check_string::button(
+                &state.checking,
+                gate(
+                    state,
+                    view,
+                    Press::Check(faraday_ways_in::check::Press::Toggle),
+                ),
+            ));
+            blocks.push(Block::Buttons(ways));
         }
         if matches!(form, Form::Words | Form::Electrum) {
             let count = |n: u8| {
@@ -362,17 +434,22 @@ impl Present for AddKey {
         ];
         // A share is added on the share forms only; a key's line has Add key alone.
         if matches!(form, Form::Slip39 | Form::Codex32 | Form::Xor) {
-            row.insert(
-                0,
-                button(
-                    state,
-                    view,
-                    s.entry_form_add_share,
-                    Style::Tonal,
-                    Press::Part,
-                    false,
-                ),
+            let mut part = button(
+                state,
+                view,
+                if state.checking.on() {
+                    s.codex32_form_check_it
+                } else {
+                    s.entry_form_add_share
+                },
+                Style::Tonal,
+                Press::Part,
+                false,
             );
+            if correcting {
+                part.offered = Offered::No;
+            }
+            row.insert(0, part);
         }
         blocks.push(Block::Buttons(row));
         blocks.push(faraday_present::stick_way::key_file(

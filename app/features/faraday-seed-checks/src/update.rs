@@ -1,6 +1,6 @@
 use faraday_bip::keys::{Network, ScriptType};
 use faraday_forms::Form;
-use faraday_kernel::session::{KeepCheck, NotKept, ReadFile};
+use faraday_kernel::session::{KeepCheck, Mark, NotKept, ReadFile};
 use faraday_kernel::{
     AtLock, Back, CancelOffer, Carried, Ctx, Ending, FactsChanged, FlowFx, FlowMsg, KeyId, Notice,
     Onward, Public, ScanFor, SelfTest, StepFlow, Steps, Ticket, View,
@@ -11,7 +11,8 @@ use faraday_port::event::{Key, Typed};
 use faraday_port::values::Medium;
 use faraday_text::Text;
 use faraday_text::secret::SecretText;
-use faraday_ways_in::{self as ways, LineKey, Took};
+use faraday_ways_in::correct::{Offered, Outcome, Press as Fix};
+use faraday_ways_in::{self as ways, LineKey, PartProblem, Took};
 use faraday_word_grid as grid;
 
 use crate::account::{Account, coin};
@@ -176,6 +177,11 @@ impl StepFlow for Flow {
     /// The card before: the later cards are dropped, as a press on its row always did. Back from
     /// the flow's first card (the Seed card, or Check a multisig setup's Setup card) leaves.
     fn back(&mut self) -> Back {
+        // Over a codex32 string's correction Back is Check the boxes: the string is back as typed.
+        if self.open == step::SEED && self.correction.is_open() {
+            self.correction.press(Fix::CheckBoxes);
+            return Back::Stepped;
+        }
         let order = self.order();
         let at = self.place(self.open_card()).unwrap_or(0);
         let Some(&before) = at.checked_sub(1).and_then(|n| order.get(n)) else {
@@ -302,6 +308,16 @@ impl StepFlow for Flow {
                 self.open = step::SEED;
             }
         }
+        // The page was left: Suggest corrections and Check a string are of one visit, as on Add a
+        // key. The strings in stay with their marks, and a string typed to add stays typed.
+        if matches!(notice, Notice::Left) {
+            self.correction.leave();
+            self.ways.take_unreadable(false);
+            if self.string_check.on() {
+                self.string_check.leave();
+                AtLock::at_lock(self.ways.field_mut());
+            }
+        }
         FlowFx::<Flow>::none()
     }
 
@@ -350,12 +366,17 @@ impl StepFlow for Flow {
                 Some(Refusal::Stick(card))
             }
             // Enough parts are in, and no string waits for its answer.
+            Own::Press(Press::Parts) if self.correction.is_open() => {
+                (!self.correction_goes_on()).then_some(Refusal::NotOffered)
+            }
             Own::Press(Press::Parts)
                 if self.clash.is_some() || !self.parts.ready(self.ways.form()) =>
             {
                 Some(Refusal::NotOffered)
             }
-            Own::Press(Press::Part) if self.clash.is_some() => Some(Refusal::NotOffered),
+            Own::Press(Press::Part) if self.clash.is_some() || self.correction.is_open() => {
+                Some(Refusal::NotOffered)
+            }
             // A passphrase typed with a hardware keyboard is shown once before it is used.
             Own::Press(Press::UsePass) if self.pass.waits() => Some(Refusal::NotOffered),
             // Keep this key loads a key as Add a key does: after the self-test, and with no stick
@@ -612,7 +633,7 @@ fn read(f: &mut Flow, with: bool, cx: &Ctx<'_>) {
         Ok(facts) => {
             // Words are taken again through the check; shares are gone once they are read.
             f.typed &= !f.shares;
-            key_read(f, facts, !passphrase.is_empty(), cx);
+            key_read(f, facts, !passphrase.is_empty(), None, cx);
         }
         // What was typed stays, for the person to correct or try again.
         Err(e) => f.problem = Some(Problem::Keys(e)),
@@ -629,13 +650,20 @@ fn tell(f: &mut Flow, cx: &Ctx<'_>) {
 
 /// The check holds a key just read: what it was read from goes, and the Account card opens (or
 /// Check a seed against it is answered).
-fn key_read(f: &mut Flow, facts: faraday_keys::CheckFacts, with_pass: bool, cx: &Ctx<'_>) {
+fn key_read(
+    f: &mut Flow,
+    facts: faraday_keys::CheckFacts,
+    with_pass: bool,
+    mark: Option<Mark>,
+    cx: &Ctx<'_>,
+) {
     reset_cards(f, step::ACCOUNT, false);
     f.facts = Some(Facts {
         fingerprint: facts.fingerprint,
         with_pass,
         words: facts.words,
         loaded: None,
+        mark,
     });
     f.words.clear();
     f.drop_waiting();
@@ -665,14 +693,63 @@ fn add_part(f: &mut Flow, cx: &Ctx<'_>) {
     if f.clash.is_some() {
         return;
     }
+    if f.ways.form() == Form::Codex32 {
+        let line = f.ways.field().secret().trim();
+        if faraday_intake::codex32::share(line).is_err()
+            && f.correction
+                .offer(cx.compute, line, f.parts.codex32().first())
+                == Offered::Shown
+        {
+            f.problem = None;
+            return;
+        }
+        if f.string_check.on() {
+            return checked(f, None, cx);
+        }
+    }
     let took = f.parts.take(f.ways.form(), f.ways.field().secret(), cx);
+    settle(f, took, None, cx);
+}
+
+/// **Check it** (`docs/CODEX32.md` §8.3): what the line's string is, and its worksheet. The string
+/// stays in the line; nothing goes among the strings in.
+fn checked(f: &mut Flow, mark: Option<Mark>, cx: &Ctx<'_>) {
+    let line = f.ways.field().secret();
+    let done = f.string_check.check(line, f.parts.codex32(), mark, cx);
+    f.problem = done.err().map(Problem::Part);
+}
+
+/// What a press or a key did to the correction: a string the person confirmed goes in as one typed,
+/// or is checked. What it carries is said under it; no key of the session is made here.
+fn corrected(f: &mut Flow, out: Outcome, cx: &Ctx<'_>) {
+    let Outcome::Take(taken) = out else {
+        return;
+    };
+    let mark = Some(taken.mark());
+    if f.string_check.on() {
+        let line = ways::Msg::Field(faraday_text_field::Msg::Fill(SecretText::of(taken.text())));
+        let _ = ways::update(&mut f.ways, line, cx);
+        return checked(f, mark, cx);
+    }
+    let took = f.parts.take(Form::Codex32, taken.text(), cx);
+    settle(f, took, mark, cx);
+}
+
+/// Costs what [`parts_done`] costs where the part completes a codex32 set. One more part went in or
+/// did not, `mark` where a codex32 string came by a correction.
+fn settle(f: &mut Flow, took: Result<Took, PartProblem>, mark: Option<Mark>, cx: &Ctx<'_>) {
     f.problem = None;
     match took {
         Ok(took) => {
             AtLock::at_lock(f.ways.field_mut());
+            if let (Took::In | Took::Whole, Some(mark), Some(string)) =
+                (&took, mark, f.parts.codex32().last())
+            {
+                f.correction.note(string, mark);
+            }
             match took {
                 Took::Whole => parts_done(f, cx),
-                Took::Clash(clash) => f.clash = Some(clash),
+                Took::Clash(clash) => f.clash = Some(clash.marked(mark)),
                 Took::In | Took::Already => {}
             }
         }
@@ -714,7 +791,8 @@ fn parts_done(f: &mut Flow, cx: &Ctx<'_>) {
                 Ok(seed) => match f.keys.check_read_codex32_set(cx.compute, &seed, typed) {
                     Ok(facts) => {
                         f.typed = false;
-                        key_read(f, facts, false, cx);
+                        let mark = f.correction.key_mark();
+                        key_read(f, facts, false, mark, cx);
                     }
                     Err(e) => f.problem = Some(Problem::Keys(e)),
                 },
@@ -812,8 +890,14 @@ fn take_part(f: &mut Flow, form: Form, text: &str, cx: &Ctx<'_>) {
         ways::Msg::Field(faraday_text_field::Msg::Fill(line)),
         cx,
     );
+    f.string_check.forget();
+    // What was proposed was for the line that stood there.
+    f.correction.close();
     add_part(f, cx);
-    AtLock::at_lock(f.ways.field_mut());
+    // A string checked stays in the line, and so does one whose correction is shown.
+    if !f.correction.is_open() && !f.string_check.on() {
+        AtLock::at_lock(f.ways.field_mut());
+    }
 }
 
 /// Whether a scanned text is a codex32 string (BIP 93's `ms1` prefix, in either case) rather than
@@ -878,6 +962,7 @@ fn loaded(f: &mut Flow, id: KeyId, cx: &Ctx<'_>) {
         with_pass: info.has_passphrase,
         words: info.word_count.map(usize::from),
         loaded: Some(id),
+        mark: cx.view.session.key_mark(info.fingerprint),
     };
     reset_cards(f, step::SEED, true);
     f.facts = Some(facts);
@@ -1145,9 +1230,36 @@ fn press(f: &mut Flow, press: Press, cx: &Ctx<'_>) -> FlowFx<Flow> {
         Press::Loaded(id) => loaded(f, id, cx),
         Press::Words => words(f),
         Press::Part if f.takes_parts() => add_part(f, cx),
+        // Over a correction Continue is the keyboard's Enter: a step on in it.
+        Press::Parts if f.correction.is_open() => {
+            let out = f.correction.key(Key::Enter);
+            corrected(f, out, cx);
+        }
         Press::Parts => parts_done(f, cx),
         Press::KeepString => f.clash = None,
+        Press::Correct(p) if f.takes_strings() => {
+            f.problem = None;
+            let out = f.correction.press(p);
+            f.ways.take_unreadable(f.correction.on());
+            corrected(f, out, cx);
+        }
+        Press::Check(p) if f.takes_strings() => {
+            f.string_check.press(p);
+            if p == ways::check::Press::Toggle {
+                // The string checked is dropped on leaving, and so is one typed to add on going
+                // to check.
+                f.correction.close();
+                AtLock::at_lock(f.ways.field_mut());
+                f.problem = None;
+            }
+        }
+        Press::Correct(_) | Press::Check(_) | Press::Retype => {}
         Press::ReplaceString => {
+            if let Some(clash) = f.clash.as_ref()
+                && let Some(mark) = clash.mark()
+            {
+                f.correction.note(clash.string(), mark);
+            }
             if let Some(clash) = f.clash.take()
                 && f.parts.put_in_place(clash, cx)
             {
@@ -1212,7 +1324,9 @@ fn press(f: &mut Flow, press: Press, cx: &Ctx<'_>) -> FlowFx<Flow> {
                 return FlowFx::<Flow>::none();
             };
             let ticket = f.keeping.begin();
-            return FlowFx::<Flow>::none().change(KeepCheck(taken), ticket, |ticket, done| {
+            let mark = f.mark();
+            let keep = KeepCheck { taken, mark };
+            return FlowFx::<Flow>::none().change(keep, ticket, |ticket, done| {
                 FlowMsg::Own(Own::Kept { ticket, done })
             });
         }
@@ -1425,11 +1539,19 @@ fn typed(f: &mut Flow, field: Field, typed: Typed, cx: &Ctx<'_>) -> FlowFx<Flow>
             f.problem = None;
             let _ = grid::update(f.ways.grid_mut(), grid::Msg::Key(key, false), cx);
         }
+        // What the correction shows stands in the line's place and takes its keys.
+        Field::Line if f.open == step::SEED && f.takes_strings() && f.correction.is_open() => {
+            let out = f.correction.key(key);
+            corrected(f, out, cx);
+        }
         Field::Line if f.open == step::SEED && f.takes_parts() => {
             match ways::line_key(&mut f.ways, key, cx) {
                 LineKey::Part => add_part(f, cx),
-                LineKey::Make if f.clash.is_none() => parts_done(f, cx),
-                LineKey::Typed => f.problem = None,
+                LineKey::Make if f.clash.is_none() && !f.string_check.on() => parts_done(f, cx),
+                LineKey::Typed => {
+                    f.problem = None;
+                    f.string_check.forget();
+                }
                 LineKey::Make | LineKey::Nothing => {}
             }
         }

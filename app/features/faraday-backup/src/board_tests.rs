@@ -2,22 +2,50 @@
 
 use faraday_app_test::{Hit, TestView, hit_at, hits_of, test_compute, with_show};
 use faraday_bip::keys::Network;
-use faraday_kernel::{AtLock, Ctx, StepFlow};
+use faraday_kernel::{AtLock, Ctx, StepFlow, WalletId};
 use faraday_keys::Keys;
 use faraday_organisms::content::{Block, Organism};
 use faraday_plan::codex32::SECRET;
-use faraday_plan::{At, Edit, What};
+use faraday_plan::{Answers, At, Edit, What};
 use faraday_present::{FlowPress, ShowFlow};
+use faraday_text::Text;
 use faraday_vault::codex32::{SetFacts, State};
 
 use crate::board::menu::Verb;
 use crate::board::{BoardPress, BoardState, Chip, Ready, Thing, Zone, things_of};
 use crate::tests::{Held, Run, begun_run, go_on, held, on, stopped, tell, wallet_of};
-use crate::{Own, Press, Refusal, Step};
+use crate::{Out, Own, PlanNow, Press, Refusal, Step};
 
-/// Presses `p` on the board, and how many lines it said.
+/// Presses `p` on the board, and how many lines it said. Past the lock the wallet's flow takes the
+/// change it is sent.
 fn press(state: &mut Run, cx: &Ctx<'_>, p: BoardPress) -> usize {
-    tell(state, cx, Own::Board(p)).notes.len()
+    let fx = tell(state, cx, Own::Board(p));
+    for out in fx.outs {
+        if let Out::PlanChanged { to, .. } = out {
+            the_flow_keeps(state, cx, *to);
+        }
+    }
+    fx.notes.len()
+}
+
+/// The wallet's flow says its plan is `answers`.
+fn the_flow_keeps(state: &mut Run, cx: &Ctx<'_>, answers: Answers) {
+    let wallet = cx.view.session.wallet(WalletId::minted(0));
+    let now = PlanNow {
+        checksum: Text::of(wallet.expect("the wallet").policy.checksum()),
+        shape: state.inner().kept_shape().clone(),
+        answers,
+    };
+    let _ = tell(state, cx, Own::PlanNow(Box::new(now)));
+}
+
+/// The backup is past its lock, its flow's plan the one shown, or is so no more.
+fn lock(state: &mut Run, cx: &Ctx<'_>, past: bool) {
+    let _ = tell(state, cx, Own::PastLock(past));
+    if past {
+        let its = state.inner().answers().clone();
+        the_flow_keeps(state, cx, its);
+    }
 }
 
 /// Presses each of `list` in turn, none of which says a line.
@@ -191,7 +219,7 @@ fn after_the_lock_paper_and_files_stay_as_made() {
     let held = held("Spending", true, 0);
     let cx = on(&view, &held);
     let mut state = opened(&cx);
-    let _ = tell(&mut state, &cx, Own::PastLock(true));
+    lock(&mut state, &cx, true);
     let before = state.inner().answers().clone();
     let off = BoardPress::Off(PAPER, SEED);
     for p in [
@@ -204,7 +232,7 @@ fn after_the_lock_paper_and_files_stay_as_made() {
         assert_eq!(*state.inner().answers(), before);
     }
     // Unlocked again, the same press takes the copy off.
-    let _ = tell(&mut state, &cx, Own::PastLock(false));
+    lock(&mut state, &cx, false);
     presses(&mut state, &cx, [off]);
     assert!(!keeps(&state, At::Place(0), SEED));
 }
@@ -231,11 +259,11 @@ fn after_the_lock_a_ready_plan_and_the_software_are_refused() {
             _ => presses(&mut state, &cx, [BoardPress::RemoveSoftware]),
         }
         let before = state.inner().answers().clone();
-        let _ = tell(&mut state, &cx, Own::PastLock(true));
+        lock(&mut state, &cx, true);
         assert_eq!(press(&mut state, &cx, p), 1, "{p:?}");
         assert_eq!(*state.inner().answers(), before, "{p:?}");
         // Before the lock the same press changes the plan.
-        let _ = tell(&mut state, &cx, Own::PastLock(false));
+        lock(&mut state, &cx, false);
         presses(&mut state, &cx, [p]);
         assert_ne!(*state.inner().answers(), before, "{p:?}");
     }
@@ -250,7 +278,7 @@ fn after_the_lock_only_the_last_place_goes() {
     let held = held("Savings", true, 0);
     let cx = on(&view, &held);
     let mut state = opened(&cx);
-    let _ = tell(&mut state, &cx, Own::PastLock(true));
+    lock(&mut state, &cx, true);
     for (place, left) in [(0, 3), (1, 3), (2, 2)] {
         let twice = [
             BoardPress::RemovePlace(place),
@@ -277,7 +305,7 @@ fn after_the_lock_a_stick_goes_only_with_a_vault_alone() {
             let files = BoardPress::Zone(Zone::Files(0, 0));
             presses(&mut state, &cx, [pick(Thing::Whole), files]);
         }
-        let _ = tell(&mut state, &cx, Own::PastLock(true));
+        lock(&mut state, &cx, true);
         let remove = BoardPress::RemoveStick(0, 0);
         assert_eq!(press(&mut state, &cx, remove), said);
         assert_eq!(sticks(&state), left);
@@ -413,7 +441,7 @@ fn the_krux_row_is_offered_only_for_a_12_or_24_word_english_seed_before_the_lock
     presses(&mut state, &cx, [krux, BoardPress::MenuTo(PAPER)]);
     assert!(keeps(&state, At::Place(0), Thing::Kef(0)));
     // After the lock the row is not there at all.
-    let _ = tell(&mut state, &cx, Own::PastLock(true));
+    lock(&mut state, &cx, true);
     presses(&mut state, &cx, [dots]);
     assert!(!menu(&state).contains(&krux));
 }
@@ -541,7 +569,7 @@ fn partial_descriptions_are_offered_only_for_a_description_that_splits() {
             matches!(board.splits, Some(None))
         };
         assert_eq!(offered(&state), splits);
-        let _ = tell(&mut state, &cx, Own::PastLock(true));
+        lock(&mut state, &cx, true);
         assert!(!offered(&state));
     }
 }
@@ -568,7 +596,7 @@ fn a_lock_leaves_nothing_of_the_board() {
             &cx,
             [BoardPress::Zone(Zone::NewStick(0)), off, p],
         );
-        let _ = tell(&mut state, &cx, Own::PastLock(true));
+        lock(&mut state, &cx, true);
         let flow = state.inner();
         assert!(stands(flow.board()) && sticks(&state) == 1);
         assert!(flow.past_lock() && !flow.edits().is_empty());

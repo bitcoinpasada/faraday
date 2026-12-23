@@ -451,7 +451,7 @@ Cancel while a step runs, 03 A29) is never drawn live:
 | `asking` | `Flow::asking()`: the cancel sheet's model: the flow's own question (`ShowFlow::cancel_question`) as its title and one line with the loss worded; Keep going is outlined by the sheet organism; else `ShowFlow::question()`, a question the flow waits on, as a basic dialog: its head (filled with what it is about where it names it), its lines, its answers alike as text buttons, and its close beside it |
 | `refused` | `Flow::refused()`: the refusal's line at the foot |
 | `busy` | the `Running` of the flow's job kinds in `view.running` and `running()` (03 §8.2) |
-| `reach` | `StepFlow::REACH` with the open step's width (`Reach::Wide(f)` gives `f(at())`), the kernel's `Reach` and `Width` mapped to the template's |
+| `reach` | `StepFlow::reach` (`StepFlow::REACH` unless the flow says otherwise for itself) with the open step's width (`Reach::Wide(f)` gives `f(at())`), the kernel's `Reach` and `Width` mapped to the template's |
 | `step` | `at()` and its place in `steps()`: the anchor of the fade through (§8) |
 | `words` | the wording's "Your choices", Back and Cancel |
 | `pick`, `take` | F351: a pick and a take-away stand inside Your choices, under the rows, and do not replace them (built); where no pane stands the pick is the card's first block and the take-away follows the card. `pick(at())` and `View::session`: the fill asks the declaration about each key, wallet and held file the session holds and builds the groups in the pane's order (§12.6.10); each row's icon, head and line from the item, its `Offered` from `FlowMsg::Own` of the take's press (V11), or `No` for a take refused; the ways in from the ways-in part's model. Set through `with_pick` while the open step declares one, and `with_take` for the take-away |
@@ -1673,7 +1673,7 @@ on-screen keyboard's) and becomes a `#[withheld]` message (V6), lifted like ever
 or a message), with no constructor and no default without it; the frame lists the secret ones
 drawn (`FrameOut::secret_typed`), and with a stick in the runtime gives them no key (06's gate
 row). It also
-names the field's `KeyKind` (text, words, hex, path, address, text whose keyboard waits for a press, and the four lists typed on a keyboard of their own: kana, jamo, pinyin, 注音), the keys of its keyboard that lead somewhere (`KeyFn::live`, a key mask: the rest are dimmed and send no press) and whether the field takes Tab in this frame
+names the field's `KeyKind` (text, words, hex, path, address, a codex32 string with `?` or without, text whose keyboard waits for a press, and the four lists typed on a keyboard of their own: kana, jamo, pinyin, 注音), the keys of its keyboard that lead somewhere (`KeyFn::live`, a key mask: the rest are dimmed and send no press) and whether the field takes Tab in this frame
 (`KeyFn::tab`: a words field whose letters can become one word only; the lists typed on a
 keyboard of their own, the non-Latin ones, have no Tab key and take a whole word by themselves,
 so Tab finishes a word on a Latin list alone). `KeyFn::root(typing)` declares

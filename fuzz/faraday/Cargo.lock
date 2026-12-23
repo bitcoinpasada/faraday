@@ -1352,6 +1352,7 @@ name = "faraday-ways-in"
 version = "0.0.0"
 dependencies = [
  "faraday-bip",
+ "faraday-crypto",
  "faraday-entropy",
  "faraday-forms",
  "faraday-intake",

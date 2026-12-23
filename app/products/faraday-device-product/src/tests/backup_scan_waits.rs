@@ -99,8 +99,9 @@ fn scan_my_copy_of_a_seedqr_waits_for_the_stick_to_be_out() {
     waits_for_the_stick(&mut run, &B::CopyScan, |_| ());
 }
 
-/// The shares A and C of a set, by index: the bech32 values of `a` and `c`.
-const SHARES: [usize; 2] = [29, 24];
+/// The shares A, C and D of a set, by index: the bech32 values of `a`, `c` and `d`. The first two
+/// are typed and the third made from them.
+const SHARES: [usize; 3] = [29, 24, 13];
 
 /// The codex32 item's string `a`, a share of a rotated set and so one made here, open to be typed
 /// back, with the test vault open.
@@ -115,6 +116,12 @@ pub(super) fn a_string_made_here_open(kit: &Kit) -> Run {
     typing(&mut run, HAND_MADE[1]);
     run.input(Input::Key(Key::Enter));
     run.rest();
+    // The codex32 cards make the rest of the set, and what they lock in fills the slot.
+    super::create_codex32::rest_made(&mut run);
+    press(
+        &mut run,
+        &super::create_codex32::sheet(faraday_codex_shares::Press::Next),
+    );
     // Check's It matches, then Back up now: the plan opens filled with the set's strings.
     for _ in 0..2 {
         press(&mut run, &create_continue());

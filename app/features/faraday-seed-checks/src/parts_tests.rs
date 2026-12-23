@@ -358,3 +358,164 @@ fn a_scan_answered_after_the_seed_card_is_left_is_dropped() {
     late(&mut s);
     assert_eq!((open(&s), parts(&s)), (step::SEED, 2));
 }
+
+/// Invariant: On the Seed card a codex32 string with a wrong box, typed with Suggest corrections on, goes in once the box is typed again from the paper, Continue only stepping the correction on; Back gives the string back as typed and stays on the card.
+/// Regression: The card refused the string with no correction, as only Add a key had one, or Back left the check.
+/// Owner: app
+#[test]
+fn a_string_with_a_wrong_box_is_corrected_on_the_seed_card() {
+    use faraday_ways_in::correct::{Press as Fix, Step as At};
+    let v = view();
+    let mut s = on_form(&v, Form::Codex32);
+    press(&mut s, Press::Correct(Fix::Tick), &v);
+    let paper = char::from(STRINGS[0].as_bytes()[19]);
+    let mut wrong = STRINGS[0].to_owned();
+    wrong.replace_range(19..=19, if paper == 'q' { "p" } else { "q" });
+    line(&mut s, &wrong, &v);
+    let at = |s: &State| s.flow().and_then(|f| f.correction.step());
+    let typed = |s: &State| {
+        s.flow()
+            .map(|f| f.ways.field().secret().as_str().to_owned())
+    };
+    assert_eq!((at(&s), parts(&s)), (Some(At::Pairs), 0));
+    send(&mut s, FlowMsg::Forward, &v);
+    assert_eq!((open(&s), parts(&s)), (step::SEED, 0));
+    send(&mut s, FlowMsg::Back, &v);
+    assert_eq!((open(&s), at(&s)), (step::SEED, None));
+    assert_eq!(typed(&s).as_deref(), Some(wrong.as_str()));
+    key(&mut s, Field::Line, Key::Enter, &v);
+    press(&mut s, Press::Correct(Fix::Mistyped), &v);
+    key(&mut s, Field::Line, Key::Char(paper), &v);
+    assert_eq!((at(&s), parts(&s)), (None, 1));
+    line(&mut s, STRINGS[1], &v);
+    assert_eq!(read_key(&s), Some(fingerprint(STRINGS_SEED)));
+}
+
+/// Invariant: Check a string on the Seed card tells of the string and puts nothing in, and going back to adding drops it.
+/// Regression: The string checked went in, and the check read the key of a string the person only meant to look at.
+/// Owner: app
+#[test]
+fn a_string_checked_on_the_seed_card_does_not_go_in() {
+    use faraday_ways_in::check::Press as Check;
+    let v = view();
+    let mut s = on_form(&v, Form::Codex32);
+    line(&mut s, STRINGS[0], &v);
+    press(&mut s, Press::Check(Check::Toggle), &v);
+    line(&mut s, STRINGS[1], &v);
+    let found = |s: &State| {
+        s.flow()
+            .and_then(|f| f.string_check.found())
+            .and_then(|f| f.of_the_set)
+    };
+    assert_eq!(
+        (found(&s), parts(&s), open(&s)),
+        (Some(true), 1, step::SEED)
+    );
+    press(&mut s, Press::Check(Check::Toggle), &v);
+    assert_eq!((found(&s), read_key(&s)), (None, None));
+    line(&mut s, STRINGS[1], &v);
+    assert_eq!(read_key(&s), Some(fingerprint(STRINGS_SEED)));
+}
+
+/// `text` with box 20 mistyped, and what the paper has there.
+fn mistyped(text: &str) -> (String, char) {
+    let paper = char::from(text.as_bytes()[19]);
+    let mut wrong = text.to_owned();
+    wrong.replace_range(19..=19, if paper == 'q' { "p" } else { "q" });
+    (wrong, paper)
+}
+
+/// A string typed with a wrong box and corrected from the paper.
+fn corrected(s: &mut State, text: &str, v: &TestView) {
+    let (wrong, paper) = mistyped(text);
+    line(s, &wrong, v);
+    press(
+        s,
+        Press::Correct(faraday_ways_in::correct::Press::Mistyped),
+        v,
+    );
+    key(s, Field::Line, Key::Char(paper), v);
+}
+
+/// Invariant: A seed checked from a corrected string says so beside its fingerprint on the Result, and Keep this key sends the mark with the key, where the string was typed and where it took the place of another at its index.
+/// Regression: The card dropped the mark with the strings, so the key kept looked like one whose strings were typed right.
+/// Owner: app
+#[test]
+fn a_corrected_strings_mark_goes_with_the_key_kept() {
+    use crate::account::Account;
+    use faraday_kernel::session::Mark;
+    let v = view();
+    for replaced in [false, true] {
+        let mut s = on_form(&v, Form::Codex32);
+        press(
+            &mut s,
+            Press::Correct(faraday_ways_in::correct::Press::Tick),
+            &v,
+        );
+        if replaced {
+            line(&mut s, &other_a(), &v);
+        }
+        corrected(&mut s, STRINGS[0], &v);
+        if replaced {
+            press(&mut s, Press::ReplaceString, &v);
+        }
+        line(&mut s, STRINGS[1], &v);
+        assert_eq!(read_key(&s), Some(fingerprint(STRINGS_SEED)));
+        press(&mut s, Press::Pick(Account::NativeSegwit), &v);
+        assert_eq!(open(&s), step::RESULT);
+        let said = crate::screen_tests::drawn(&s, &v).cautions;
+        assert!(
+            said.iter().any(|t| t == EN.codex32_correct_entry_corrected),
+            "{said:?}"
+        );
+        let (keep, _) = crate::tests::kept_change(&mut s, &v);
+        assert_eq!(keep.mark, Some(Mark::Corrected));
+    }
+}
+
+/// A string with the header of share A of the set of [`STRINGS`], of another secret.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a test makes its own string; nothing here is a person's key"
+)]
+fn other_a() -> String {
+    use faraday_bip::codex32::Codex32;
+    let secret = Codex32::from_seed(2, *b"name", &[0x5a; 16]).expect("a secret");
+    let share = Codex32::parse(STRINGS[1]).expect("share C");
+    let made = Codex32::derive_share(&[secret, share], b'a').expect("a share");
+    made.encode().as_str().to_owned()
+}
+
+/// Invariant: A stick put in takes a correction proposed and a string checked off the Seed card with the line they came from, and so does a lock.
+/// Regression: The line went and the proposal, which holds the whole string, stayed up beside the stick and could still be taken.
+/// Owner: app
+#[test]
+fn a_stick_and_a_lock_take_the_proposal_and_the_string_checked() {
+    use faraday_ways_in::check::Press as Check;
+    use faraday_ways_in::correct::Press as Fix;
+    let v = view();
+    let stick = view().with_stick_attached();
+    for lock in [false, true] {
+        for check in [false, true] {
+            let mut s = on_form(&v, Form::Codex32);
+            if check {
+                press(&mut s, Press::Check(Check::Toggle), &v);
+                line(&mut s, STRINGS[0], &v);
+            } else {
+                press(&mut s, Press::Correct(Fix::Tick), &v);
+                line(&mut s, &mistyped(STRINGS[0]).0, &v);
+            }
+            let up = |s: &State| {
+                s.flow()
+                    .is_some_and(|f| f.correction.is_open() || f.string_check.sheet().is_some())
+            };
+            assert!(up(&s) && s.holds().typed);
+            if lock {
+                AtLock::at_lock(&mut s);
+            } else {
+                crate::compare_tests::stick_arrives(&mut s, &stick);
+            }
+            assert!(!up(&s) && !s.holds().typed);
+        }
+    }
+}

@@ -37,6 +37,10 @@ pub struct Plan {
     pub words: Vec<usize>,
     /// The seeds whose passphrase is in some place.
     pub passes: Vec<usize>,
+    /// The seeds whose passphrase is on paper, each with those papers.
+    pub on_paper: BTreeMap<usize, Vec<String>>,
+    /// The seeds whose words are, whole.
+    pub words_on_paper: BTreeMap<usize, Vec<String>>,
     /// The first seed's earlier set was rotated away.
     pub rotated: bool,
     /// The map, for a trace.
@@ -67,6 +71,30 @@ impl Plan {
         let mut files = Vec::new();
         let (mut words, mut passes) = (Vec::new(), Vec::new());
         let mut strings: Vec<(usize, usize)> = Vec::new();
+        // Each paper by its place and what is written on it.
+        let papers = |of: &dyn Fn(What) -> Option<usize>| {
+            let mut all: BTreeMap<usize, Vec<String>> = BTreeMap::new();
+            for spot in &map {
+                let At::Place(p) = spot.at else { continue };
+                for (w, _) in &spot.holds {
+                    if let Some(i) = of(*w) {
+                        let on = all.entry(order[i]).or_default();
+                        on.push(format!("{p} {w:?}"));
+                    }
+                }
+            }
+            all
+        };
+        let words_on_paper = papers(&|w| match w {
+            What::Written(c) if c.on_paper() && c.part().is_none() && c.member().is_none() => {
+                Some(c.seed)
+            }
+            _ => None,
+        });
+        let on_paper = papers(&|w| match w {
+            What::Passphrase(i) => Some(i),
+            _ => None,
+        });
         for spot in &map {
             // What another device keeps is no copy of this backup's.
             if !matches!(spot.at, At::Away | At::Software) {
@@ -145,6 +173,8 @@ impl Plan {
             files,
             words,
             passes,
+            on_paper,
+            words_on_paper,
             rotated: answers
                 .rotated
                 .iter()
@@ -183,6 +213,19 @@ impl Plan {
             .filter(|w| !self.has(truth, holds, w))
             .cloned()
             .collect()
+    }
+
+    /// The places in `holds` of each seed, passphrase, string and share that the plan does not put in
+    /// vault `v`.
+    pub fn beyond(&self, truth: &Truth, v: usize, holds: &[Kept]) -> Vec<usize> {
+        let here = self.vaults.get(&v).map_or(&[][..], Vec::as_slice);
+        let one = |k: &Kept| {
+            let its = !matches!(k, Kept::Plan(_) | Kept::Wallet(_));
+            its && !here
+                .iter()
+                .any(|w| self.has(truth, core::slice::from_ref(k), w))
+        };
+        (0..holds.len()).filter(|&n| one(&holds[n])).collect()
     }
 
     /// What vault `v` holds that the plan keeps in another vault and not in this one.

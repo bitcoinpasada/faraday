@@ -1171,7 +1171,7 @@ fn the_seed_step_offers_the_vaults_ways_to_its_seed() {
 }
 
 /// An open vault that keeps the seed of one key, as the vaults' owner reads it.
-struct Shelf(
+pub(crate) struct Shelf(
     faraday_keys::vault::OpenVaults,
     [faraday_kernel::vaults::VaultKeys; 1],
 );
@@ -1191,6 +1191,19 @@ impl Shelf {
             wallet_keys: Vec::new(),
         };
         Shelf(store, [read])
+    }
+
+    /// An open vault that keeps the codex32 string `text`.
+    pub(crate) fn of_codex32(text: &str) -> Shelf {
+        use faraday_vault::records::{field, kind};
+        let fp = faraday_bip::keys::Fingerprint([0x73, 0xc5, 0xda, 0x0a]);
+        let mut shelf = Shelf::keeping(fp);
+        let record = faraday_vault::Record::new(kind::CODEX32_SHARE)
+            .with(field::CODEX32_STRING, text.as_bytes())
+            .with(field::CODEX32_KEY, &fp.0);
+        let vault = shelf.1[0].vault;
+        shelf.0.insert(vault, record).expect("kept");
+        shelf
     }
 }
 
@@ -1381,6 +1394,158 @@ fn a_key_added_empties_the_form_and_goes_to_its_slot() {
             ([Out::AddedFor(slot, a)], Some(to)) => assert!(*slot == to && a.key == Some(id)),
             _ => panic!("the key goes to {to:?}"),
         }
+    }
+}
+
+/// Why the last string was not kept.
+#[derive(Debug, PartialEq)]
+enum NotKept {
+    OtherSet,
+    OtherShare,
+    Together,
+    Said(faraday_kernel::session::StringTaken),
+}
+
+fn not_kept(s: &State) -> Option<NotKept> {
+    use crate::wanted::Unwanted;
+    let Some(crate::state::Problem::Unwanted(why)) = &s.problem else {
+        return None;
+    };
+    Some(match why {
+        Unwanted::OtherSet(_) => NotKept::OtherSet,
+        Unwanted::OtherShare(_) => NotKept::OtherShare,
+        Unwanted::Session(taken) => NotKept::Said(*taken),
+        Unwanted::Together => NotKept::Together,
+    })
+}
+
+/// Add a key opened for string C of set "name".
+pub(crate) fn for_string_c(view: &TestView) -> State {
+    use faraday_kernel::session::WantedString;
+    let mut s = State::new();
+    let begun = crate::Begin::for_string(WantedString {
+        key: faraday_bip::keys::Fingerprint([1, 2, 3, 4]),
+        threshold: 2,
+        identifier: faraday_text::Text::of("name"),
+        length: 48,
+        unknown: 0,
+        indices: b"ac".to_vec(),
+        index: b'c',
+    });
+    for msg in [Msg::Begin(begun), Msg::FormKept(Form::Codex32.code())] {
+        let _ = route::<AddKey>(&mut s, msg, &view.ctx());
+    }
+    s
+}
+
+/// The same with C typed and not proved.
+fn with_string_c(view: &TestView) -> State {
+    use faraday_kernel::session::StringTaken;
+    let mut s = for_string_c(view);
+    let given = seen(route::<AddKey>(
+        &mut s,
+        Msg::Press(Press::Recover),
+        &view.ctx(),
+    ));
+    assert!(given.changes.is_empty(), "nothing is in to be given");
+    type_text(&mut s, SHARE_C);
+    let _ = route::<AddKey>(&mut s, Msg::Press(Press::Part), &view.ctx());
+    answered(&mut s, StringTaken::Unproved, view);
+    s
+}
+
+/// The session's answer to the strings given last.
+fn answered(s: &mut State, taken: faraday_kernel::session::StringTaken, view: &TestView) {
+    let _ = route::<AddKey>(s, Msg::StringTaken(taken), &view.ctx());
+}
+
+/// Invariant: A string that waits in the form to be proved is given again by Add key, which a vault unlocked since may prove.
+/// Regression: Add key was refused as not enough parts and typing the string again only said it was in, so nothing sent it once it could be proved.
+/// Owner: app
+#[test]
+fn a_string_that_waits_is_given_again() {
+    let view = TestView::device().with_selftest_passed();
+    let mut s = with_string_c(&view);
+    let msg = Msg::Press(Press::Recover);
+    let mut fx = seen(route::<AddKey>(&mut s, msg, &view.ctx()));
+    let (change, _) = changed(fx.changes.pop().expect("it is given again"));
+    assert!(matches!(
+        change,
+        AnyChange::Session(session::Change::TakeString(take)) if take.strings.len() == 1
+    ));
+}
+
+/// Invariant: Where the string asked for and one typed after it make another seed, the form says the two do not go together, not that the first is of another seed: the second may be the wrong one.
+/// Regression: The right string was said to be of another seed because an old one was typed beside it.
+/// Owner: app
+#[test]
+fn strings_that_do_not_go_together_are_said_together() {
+    use faraday_kernel::session::StringTaken;
+    let view = TestView::device().with_selftest_passed();
+    let mut s = with_string_c(&view);
+    type_text(&mut s, SHARE_A);
+    let _ = route::<AddKey>(&mut s, Msg::Press(Press::Part), &view.ctx());
+    answered(&mut s, StringTaken::OtherSeed, &view);
+    assert_eq!(not_kept(&s), Some(NotKept::Together));
+    assert!(!s.holds_any());
+}
+
+/// Invariant: Opened for one codex32 string of a key loaded, the form sends that string as it comes in, typed or scanned, and no other: one of another set and another share of the set are named and not kept. Where the session cannot prove it, it stays and another share of the set typed after it goes with it; kept, Add a key ends.
+/// Regression: The form waited for the whole set, and the set was then refused as a key loaded already, so a backup's vault that takes the string could never have it.
+/// Owner: app
+#[test]
+fn the_one_string_a_backup_asks_for_is_sent_alone() {
+    use faraday_kernel::session::{StringTaken, WantedString};
+    let view = TestView::device().with_selftest_passed();
+    for scanned in [false, true] {
+        let way = |s: &mut State, text: &str| {
+            if scanned {
+                return Msg::PartOf(Form::Codex32.code(), SecretText::of(text));
+            }
+            type_text(s, text);
+            Msg::Press(Press::Part)
+        };
+        let mut s = State::new();
+        let begun = crate::Begin::for_string(WantedString {
+            key: faraday_bip::keys::Fingerprint([1, 2, 3, 4]),
+            threshold: 2,
+            identifier: faraday_text::Text::of("name"),
+            length: 48,
+            unknown: 0,
+            indices: b"ac".to_vec(),
+            index: b'c',
+        });
+        for msg in [Msg::Begin(begun), Msg::FormKept(Form::Codex32.code())] {
+            let _ = route::<AddKey>(&mut s, msg, &view.ctx());
+        }
+        // The strings sent, and the session's answer to them given.
+        let put = |s: &mut State, text: &str, taken: StringTaken| {
+            let msg = way(s, text);
+            let mut fx = seen(route::<AddKey>(s, msg, &view.ctx()));
+            let Some(change) = fx.changes.pop() else {
+                return (Vec::new(), false);
+            };
+            let (AnyChange::Session(session::Change::TakeString(take)), reply) = changed(change)
+            else {
+                panic!("the string is given to the session");
+            };
+            let sent = take.strings.iter().map(|t| t.as_str().to_owned()).collect();
+            let msg = reply(Done::Session(session::Done::TakeString(taken))).0;
+            let outs = seen(route::<AddKey>(s, msg, &view.ctx())).outs;
+            (sent, matches!(outs.as_slice(), [Out::StringKept]))
+        };
+        let nothing = (Vec::new(), false);
+        assert_eq!(put(&mut s, OTHER_SEED, StringTaken::Kept), nothing);
+        assert_eq!(not_kept(&s), Some(NotKept::OtherSet));
+        assert_eq!(put(&mut s, SHARE_A, StringTaken::Kept), nothing);
+        assert_eq!(not_kept(&s), Some(NotKept::OtherShare));
+        let (c, a) = (SHARE_C.to_owned(), SHARE_A.to_owned());
+        let alone = put(&mut s, SHARE_C, StringTaken::Unproved);
+        assert_eq!(alone, (vec![c.clone()], false));
+        assert_eq!(not_kept(&s), Some(NotKept::Said(StringTaken::Unproved)));
+        let both = put(&mut s, SHARE_A, StringTaken::Kept);
+        assert_eq!(both, (vec![c, a], true));
+        assert!(!s.holds_any());
     }
 }
 

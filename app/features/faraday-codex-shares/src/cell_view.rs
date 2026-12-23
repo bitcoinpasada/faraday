@@ -8,13 +8,14 @@ use faraday_organisms::content::{Block, Content};
 use faraday_organisms::sheet::{DialogModel, Head, SheetModel};
 use faraday_organisms::{BODY_M, ButtonModel, ButtonsModel, FlowText, Offered, Shown, Style};
 use faraday_port::values::Anchor;
+use faraday_present::worksheet::char_of;
 use faraday_strings::EN;
 use faraday_text::secret::SecretText;
 use faraday_text::{Num, Text};
 
 use crate::Press;
 use crate::make::Make;
-use crate::types::{Cell, char_of};
+use crate::types::Cell;
 
 /// The working's scroll.
 pub(crate) const CELL: Anchor = Anchor {

@@ -92,6 +92,13 @@ impl KeepLeft {
         }
     }
 
+    /// Each seed asked about, with the fields left out of its record.
+    #[must_use]
+    pub fn answers(&self) -> Vec<(Fingerprint, Vec<u8>)> {
+        let asked = self.asked.iter();
+        asked.map(|&fp| (fp, self.left_out(fp))).collect()
+    }
+
     /// The fields left out of the record of seed `fp`.
     #[must_use]
     pub fn left_out(&self, fp: Fingerprint) -> Vec<u8> {

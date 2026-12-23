@@ -2,7 +2,9 @@
 //! over two codex32 strings at one index, and why a line is no part. Add a key and Check a seed's
 //! Seed card draw them from here.
 
+use faraday_bip::codex32::Codex32;
 use faraday_forms::Form;
+use faraday_kernel::session::Mark;
 use faraday_organisms::content::Block;
 use faraday_organisms::{ButtonModel, CautionModel, CautionSize, Offered, Shown, Style};
 use faraday_strings::{EN, Strings};
@@ -12,6 +14,16 @@ use faraday_ways_in::{Clash, PartProblem, Parts, bad_checksum, share_letter};
 /// What is in of `form` (`main`'s `lines`): how many, then a line for each, its place in the set and
 /// never its words, and how many more of a codex32 set the open vaults keep.
 pub fn parts_in<'s, A>(parts: &Parts, form: Form) -> Vec<Block<'s, A>> {
+    parts_in_marked(parts, form, |_| None)
+}
+
+/// As [`parts_in`], and under each codex32 string that went in by a correction what it carries
+/// (`docs/CODEX32.md` §8.4), as `mark` says.
+pub fn parts_in_marked<'s, A>(
+    parts: &Parts,
+    form: Form,
+    mark: impl Fn(&Codex32) -> Option<Mark>,
+) -> Vec<Block<'s, A>> {
     let lines = lines(parts, form);
     let head = match lines.len() {
         0 => Text::of(EN.entry_form_nothing),
@@ -19,13 +31,37 @@ pub fn parts_in<'s, A>(parts: &Parts, form: Form) -> Vec<Block<'s, A>> {
         n => Text::fill(EN.entry_form_count_many, &[&Text::num(n as u64)]),
     };
     let mut blocks = vec![Block::Heading(Shown::made(head))];
-    blocks.extend(lines.into_iter().map(|line| {
-        Block::Good(CautionModel {
+    let strings: &[Codex32] = match form {
+        Form::Codex32 => parts.codex32(),
+        _ => &[],
+    };
+    for (n, line) in lines.into_iter().enumerate() {
+        blocks.push(Block::Good(CautionModel {
             text: Shown::made(line),
             size: CautionSize::Body,
-        })
-    }));
+        }));
+        let mark = strings.get(n).and_then(&mark);
+        blocks.extend(mark.and_then(crate::correction::string_mark));
+    }
     blocks
+}
+
+/// What a codex32 string is: its letter, its set's identifier and how many are needed.
+#[must_use]
+pub fn string_is(c: &Codex32) -> Text {
+    let id = Text::from_utf8_lossy(&c.identifier());
+    if c.is_secret() {
+        return Text::fill(EN.forms_the_secret_id, &[&id]);
+    }
+    let index = share_letter(c.share_index());
+    Text::fill(
+        EN.forms_share_id_needed,
+        &[
+            &Text::formatted(format_args!("{index}")),
+            &id,
+            &Text::num(u64::from(c.threshold())),
+        ],
+    )
 }
 
 fn lines(parts: &Parts, form: Form) -> Vec<Text> {
@@ -52,22 +88,7 @@ fn lines(parts: &Parts, form: Form) -> Vec<Text> {
             parts
                 .codex32()
                 .iter()
-                .map(|c| {
-                    let id = Text::from_utf8_lossy(&c.identifier());
-                    if c.is_secret() {
-                        Text::fill(EN.forms_the_secret_id, &[&id])
-                    } else {
-                        let index = share_letter(c.share_index());
-                        Text::fill(
-                            EN.forms_share_id_needed,
-                            &[
-                                &Text::formatted(format_args!("{index}")),
-                                &id,
-                                &n(c.threshold()),
-                            ],
-                        )
-                    }
-                })
+                .map(string_is)
                 .chain(
                     (more > 0).then(|| Text::fill(EN.c32r_in_vaults, &[&Text::num(more as u64)])),
                 )

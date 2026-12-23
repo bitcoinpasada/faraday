@@ -272,7 +272,7 @@ fn given(state: &mut State, id: ChangeId, change: AnyChange, cx: &Ctx<'_>) -> Ef
         Change::KeepCheck(keep) => {
             let kept = state
                 .store
-                .keep_check(cx.compute, keep.0, cx.view.vaults.open());
+                .keep_check(cx.compute, keep, cx.view.vaults.open());
             let came = kept.as_ref().ok().copied();
             let mut fx = answer(id, session::Done::KeepCheck(kept));
             if let Some(key) = came {
@@ -550,6 +550,9 @@ fn given(state: &mut State, id: ChangeId, change: AnyChange, cx: &Ctx<'_>) -> Ef
         Change::RecordSet(_) if state.moving() => crate::records::moving(id),
         Change::RecordSet(record) => crate::records::record(state, id, record),
         Change::KeepStrings(keep) => crate::records::keep_strings(state, id, keep, cx.compute),
+        Change::TakeString(take) => {
+            crate::records::take_string(state, id, &take, cx.view.vaults.open(), cx.compute)
+        }
         Change::WithPassphrase(with) => crate::passphrase::start(state, id, with),
         Change::MarkChecked(mark) => {
             if state.wallets.mark_checked(mark.0) {

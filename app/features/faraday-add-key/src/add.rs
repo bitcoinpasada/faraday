@@ -4,7 +4,7 @@
 use faraday_bip::bip39::Language;
 use faraday_bip::keys::Fingerprint;
 use faraday_forms::Form;
-use faraday_kernel::session::{AddKey, KeyInput, WaitingItem};
+use faraday_kernel::session::{AddKey, KeyInput, Mark, WaitingItem};
 use faraday_kernel::{Ctx, Effects, KeyId};
 use faraday_keys::Refusal as KeysRefusal;
 use faraday_pass_field as pass;
@@ -12,11 +12,13 @@ use faraday_port::bytes::Bytes;
 use faraday_port::event::Key;
 use faraday_text::secret::SecretText;
 use faraday_text_field as field;
-use faraday_ways_in::{self as ways, LineKey, Took};
+use faraday_ways_in::check::Press as Check;
+use faraday_ways_in::correct::{Offered, Outcome};
+use faraday_ways_in::{self as ways, LineKey, PartProblem, Took};
 use faraday_word_grid as grid;
 
 use crate::present::Said;
-use crate::state::{Back, Problem, State, XprvRead};
+use crate::state::{Back, More, Problem, State, XprvRead};
 use crate::update::blocked;
 use crate::{Added, Msg, Out, Press};
 
@@ -61,15 +63,45 @@ pub(crate) fn press_in(state: &mut State, press: Press, cx: &Ctx<'_>) -> Effects
             let _ = pass::update(&mut state.pass, pass::Msg::UseFaraday, cx);
             Effects::none()
         }
+        // What was typed waits on its correction: nothing else goes in its place.
+        Press::Sample | Press::Paste | Press::Part if state.correction.is_open() => Effects::none(),
         Press::Sample => crate::sample::put(state, cx),
         Press::Paste => crate::sample::paste(state, cx),
+        Press::Check(press) if state.corrects() => {
+            state.checking.press(press);
+            if press == Check::Toggle {
+                // The string checked is dropped on leaving, and so is one typed to add on going
+                // to check.
+                clear_line(state, cx);
+                state.correction.close();
+                state.already = false;
+                state.problem = None;
+            }
+            Effects::none()
+        }
+        Press::Correct(press) if state.corrects() => {
+            state.clear_problem();
+            state.on_passphrase = false;
+            let out = state.correction.press(press);
+            state.ways.take_unreadable(state.correction.on());
+            corrected(state, out, cx)
+        }
+        // Pressed again it is off; on, the strings go on at once where `k` are in already.
+        Press::More(kind) if state.offers_more() => {
+            state.making = (state.making != Some(kind)).then_some(kind);
+            made_more(state, cx)
+        }
+        Press::Correct(_) | Press::Check(_) | Press::More(_) | Press::Retype => Effects::none(),
         Press::Add => add_words(state, cx),
         Press::Clear => {
             let _ = ways::update(&mut state.ways, ways::Msg::Grid(grid::Msg::Clear), cx);
             let _ = ways::update(&mut state.ways, ways::Msg::Field(field::Msg::Clear), cx);
             state.xprv = None;
-            // A string held for its answer goes with what was typed: Clear ends the clash.
+            // A string held for its answer goes with what was typed, and so does what was proposed
+            // for it: Clear ends both.
             state.clash = None;
+            state.checking.forget();
+            state.correction.close();
             state.problem = None;
             Effects::none()
         }
@@ -140,7 +172,12 @@ pub(crate) fn press_in(state: &mut State, press: Press, cx: &Ctx<'_>) -> Effects
         }
         Press::Replace => {
             let ready = match state.clash.take() {
-                Some(clash) => state.parts.put_in_place(clash, cx),
+                Some(clash) => {
+                    let (index, mark) = (clash.index(), clash.mark());
+                    let whole = state.parts.put_in_place(clash, cx);
+                    kept(state, index, mark)
+                        && (state.wanted_string().is_some() || whole && state.goes_on())
+                }
                 None => false,
             };
             if ready {
@@ -358,6 +395,11 @@ fn key_by(state: &mut State, key: Key, by: pass::By, cx: &Ctx<'_>) -> Effects<Ms
     if state.on_passphrase {
         return pass_key(state, key, by, cx);
     }
+    // What the correction shows stands in the line's place and takes every key.
+    if state.correction.is_open() {
+        let out = state.correction.key(key);
+        return corrected(state, out, cx);
+    }
     if key == Key::Paste {
         return crate::sample::paste(state, cx);
     }
@@ -425,10 +467,21 @@ fn words_key(state: &mut State, key: Key, cx: &Ctx<'_>) -> Effects<Msg, Out> {
     Effects::none()
 }
 
-/// The line the text field holds, replaced by `text` with the caret at its end.
+/// The line the text field holds, replaced by `text` with the caret at its end. What was proposed
+/// for the line that stood there goes with it.
 pub(crate) fn fill_line(state: &mut State, text: &str, cx: &Ctx<'_>) {
+    state.correction.close();
+    state.checking.forget();
     let fill = field::Msg::Fill(SecretText::of(text));
     let _ = ways::update(&mut state.ways, ways::Msg::Field(fill), cx);
+}
+
+/// The form adds strings again where it checked one: the string checked goes with what was found.
+pub(crate) fn adding_again(state: &mut State, cx: &Ctx<'_>) {
+    if state.checking.on() {
+        state.checking.leave();
+        clear_line(state, cx);
+    }
 }
 
 /// The line forgotten.
@@ -440,10 +493,13 @@ fn clear_line(state: &mut State, cx: &Ctx<'_>) {
 /// (`faraday_ways_in::line_key`); Enter adds the part, or the key.
 fn line_key(state: &mut State, key: Key, cx: &Ctx<'_>) -> Effects<Msg, Out> {
     match ways::line_key(&mut state.ways, key, cx) {
+        // Nothing is typed to check: Enter there never makes the key of the strings in.
+        LineKey::Make if state.checking.on() => {}
         LineKey::Make => return recover(state, cx),
         LineKey::Part if add_part(state, cx) => return recover(state, cx),
         LineKey::Typed => {
             state.already = false;
+            state.checking.forget();
             if state.form() == Form::Xprv {
                 read_xprv(state, cx);
             }
@@ -455,25 +511,107 @@ fn line_key(state: &mut State, key: Key, cx: &Ctx<'_>) -> Effects<Msg, Out> {
 
 /// The typed text as one more part: a share, a string or a Seed XOR part. Returns whether a codex32
 /// string just completed the key (it is the key already).
+///
+/// Costs, with the tick Suggest corrections on, a decode of a codex32 string that does not parse:
+/// what it finds is shown in the line's place and nothing goes in (`docs/CODEX32.md` §8.4).
 fn add_part(state: &mut State, cx: &Ctx<'_>) -> bool {
     let form = state.form();
-    let took = state.parts.take(form, state.ways.field().secret(), cx);
+    let line = state.ways.field().secret().trim();
+    if state.corrects() && faraday_intake::codex32::share(line).is_err() {
+        let held = state.parts.codex32().first();
+        if state.correction.offer(cx.compute, line, held) == Offered::Shown {
+            state.problem = None;
+            state.already = false;
+            return false;
+        }
+    }
+    if state.checking.on() {
+        checked(state, None, cx);
+        return false;
+    }
+    let took = state.parts.take(form, line, cx);
+    settle(state, took, None, cx)
+}
+
+/// **Check it** (`docs/CODEX32.md` §8.3): what the line's string is, and its worksheet. The string
+/// stays in the line; nothing goes among the strings in.
+fn checked(state: &mut State, mark: Option<Mark>, cx: &Ctx<'_>) {
+    state.already = false;
+    let line = state.ways.field().secret();
+    let done = state.checking.check(line, state.parts.codex32(), mark, cx);
+    state.problem = done.err().map(Problem::Part);
+}
+
+/// What a press or a key did to the correction: a string the person confirmed goes in as one typed,
+/// with its mark.
+fn corrected(state: &mut State, out: Outcome, cx: &Ctx<'_>) -> Effects<Msg, Out> {
+    let Outcome::Take(taken) = out else {
+        return Effects::none();
+    };
+    if state.checking.on() {
+        fill_line(state, taken.text(), cx);
+        checked(state, Some(taken.mark()), cx);
+        return Effects::none();
+    }
+    let took = state.parts.take(Form::Codex32, taken.text(), cx);
+    if settle(state, took, Some(taken.mark()), cx) {
+        recover(state, cx)
+    } else {
+        Effects::none()
+    }
+}
+
+/// One more part went in or did not, `mark` where a codex32 string came by a correction. Returns
+/// whether it just completed the key.
+fn settle(
+    state: &mut State,
+    took: Result<Took, PartProblem>,
+    mark: Option<Mark>,
+    cx: &Ctx<'_>,
+) -> bool {
     state.already = matches!(took, Ok(Took::Already));
+    // The one string a backup's round asks for goes to the session as it comes in.
+    if matches!(took, Ok(Took::In | Took::Whole)) && state.wanted_string().is_some() {
+        clear_line(state, cx);
+        state.problem = None;
+        let last = state.parts.codex32().last().map(|s| s.share_index());
+        return last.is_some_and(|index| kept(state, index, mark));
+    }
     match took {
         Ok(took) => {
             clear_line(state, cx);
             state.problem = None;
             let whole = matches!(took, Took::Whole);
-            if let Took::Clash(clash) = took {
-                state.clash = Some(clash);
+            if let (Took::In | Took::Whole, Some(mark)) = (&took, mark)
+                && let Some(string) = state.parts.codex32().last()
+            {
+                state.correction.note(string, mark);
             }
-            whole
+            if let Took::Clash(clash) = took {
+                state.clash = Some(clash.marked(mark));
+            }
+            whole && state.goes_on()
         }
         Err(why) => {
             state.problem = Some(Problem::Part(why));
             false
         }
     }
+}
+
+/// The string just in at share index `index` stays, and only then is `mark` noted of it, where it
+/// came by a correction. One a backup's round does not ask for is out again, and leaves no mark.
+fn kept(state: &mut State, index: u8, mark: Option<Mark>) -> bool {
+    if !crate::wanted::stays(state, index) {
+        return false;
+    }
+    let mut strings = state.parts.codex32().iter();
+    if let Some(mark) = mark
+        && let Some(string) = strings.find(|s| s.share_index() == index)
+    {
+        state.correction.note(string, mark);
+    }
+    true
 }
 
 /// The words of `idx`, as the list's own words, separated by spaces.
@@ -549,8 +687,14 @@ fn recover(state: &mut State, cx: &Ctx<'_>) -> Effects<Msg, Out> {
     if matches!(form, Form::Words | Form::Electrum) {
         return add_words(state, cx);
     }
+    if state.wanted_string().is_some() {
+        return crate::wanted::give(state, cx);
+    }
     if let Some(refusal) = blocked(state, &cx.view, true) {
         return Effects::none().note(refusal);
+    }
+    if let Some(kind) = state.makes() {
+        return hand_over(state, kind, cx);
     }
     if let Some(problem) = crate::check::form(state, cx) {
         state.problem = Some(problem);
@@ -585,7 +729,8 @@ fn recover(state: &mut State, cx: &Ctx<'_>) -> Effects<Msg, Out> {
                 .iter()
                 .map(|s| SecretText::of(s.encode().as_str()))
                 .collect();
-            send(state, KeyInput::Shares(strings), None, false)
+            let key = KeyInput::Shares(strings).marked(state.correction.key_mark());
+            send(state, key, None, false)
         }
         Form::Xor => match state.parts.xor_words() {
             Ok(m) => {
@@ -613,6 +758,53 @@ fn recover(state: &mut State, cx: &Ctx<'_>) -> Effects<Msg, Out> {
             }
         },
     }
+}
+
+/// Make the rest or Add a share on, with the strings in all chosen before.
+pub(crate) fn making(state: &mut State, kind: More, n: u8, cx: &Ctx<'_>) -> Effects<Msg, Out> {
+    if !state.corrects() {
+        return Effects::none();
+    }
+    state.making = Some(kind);
+    state.rest_n = n;
+    made_more(state, cx)
+}
+
+/// The strings go to the worksheet where `k` are typed and it is asked for.
+fn made_more(state: &mut State, cx: &Ctx<'_>) -> Effects<Msg, Out> {
+    if state.makes().is_some() {
+        recover(state, cx)
+    } else {
+        Effects::none()
+    }
+}
+
+/// Costs a parse of each string typed in, and in Practice the seed they carry and its fingerprint.
+/// The first `k` strings go to Make codex32 shares, which makes more of their set (`main`'s
+/// `keygen_codex32_given`); they stay here, and make the key if pressed after. In Practice a set
+/// that is not public is refused, as any key of its is.
+fn hand_over(state: &mut State, kind: More, cx: &Ctx<'_>) -> Effects<Msg, Out> {
+    let k = state.parts.threshold(Form::Codex32).unwrap_or(0);
+    let strings: Vec<_> = state
+        .parts
+        .codex32()
+        .iter()
+        .take(usize::from(k))
+        .filter_map(|s| faraday_intake::codex32::share(s.encode().as_str()).ok())
+        .collect();
+    if cx.view.mode.practice
+        && let Some(why) = crate::check::practice(&strings, cx)
+    {
+        state.problem = Some(Problem::Keys(why));
+        return Effects::none();
+    }
+    state.making = None;
+    Effects::none().out(Out::More {
+        kind,
+        rest_n: state.rest_n,
+        strings,
+        mark: state.correction.key_mark(),
+    })
 }
 
 /// What the parent is told of a key added: the slot of Make a new wallet Add a key was begun for

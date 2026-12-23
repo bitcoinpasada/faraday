@@ -61,10 +61,29 @@ pub enum Msg {
     Codex32ForWallet,
     /// Tools' SLIP-39 shares tile: New key opens on Make SLIP-39 shares.
     NewShares,
-    /// The worksheet begun for Make a new wallet went on with shares made by hand: it closes,
-    /// and Add a key opens on its codex32 form for the slot, its key going back as
-    /// `Out::SlotTyped`.
-    Codex32ByHand,
+    /// The worksheet went on with shares made by hand: it closes, and Add a key opens on its
+    /// codex32 form, Make the rest on with the Scheme card's strings in all. Begun for Make a new
+    /// wallet's slot, the worksheet opened on the strings typed fills it, and a key loaded from the
+    /// form goes back as [`Msg::SlotHeld`]'s does.
+    Codex32ByHand {
+        /// The worksheet was begun for a wallet's slot.
+        slot: bool,
+        /// The strings in all.
+        n: u8,
+    },
+    /// Add a key's codex32 strings make more of their set: the worksheet opens on them, over New
+    /// key's page. Withheld: the strings are secrets.
+    #[withheld]
+    Codex32Given {
+        /// What they make.
+        kind: faraday_add_key::More,
+        /// The strings in all chosen before, 0 for none.
+        rest_n: u8,
+        /// The strings.
+        strings: Vec<faraday_bip::codex32::Codex32>,
+        /// The strongest mark they carry.
+        mark: Option<faraday_kernel::session::Mark>,
+    },
     /// New key opened for Make a new wallet's single key chose a way of adding a key already
     /// held: the worksheet begun for the slot closes, and Add a key opens for the slot on the
     /// form of this code, or on its Scan where none is given; its key goes back as
@@ -173,6 +192,9 @@ pub enum Msg {
     /// Add a key for itself on the form of this code, from a page outside this area: a codex32
     /// worksheet under way is kept, as it handed nothing over.
     AddKeyOn(u8),
+    /// A backup's round after its lock asks for one codex32 string of a key loaded: Add a key opens
+    /// on its codex32 form for it, and it goes back as `Out::StringKept`.
+    TypeString(faraday_kernel::session::WantedString),
     /// Add a key's own Scan, or New key's, read a part of a key, with its form's code.
     #[withheld]
     PartScanned(u8, SecretText),
@@ -285,6 +307,13 @@ impl Msg {
         Msg::CodexShares(faraday_codex_shares::Msg::Back)
     }
 
+    /// Back over the correction of a codex32 string on Add a key: Check the boxes, the string back
+    /// as typed.
+    #[must_use]
+    pub fn correction_back() -> Msg {
+        Msg::AddKey(faraday_add_key::Msg::check_the_boxes())
+    }
+
     /// Back from the worksheet's first card: what it held goes, asked about first.
     #[must_use]
     pub fn sheet_discard() -> Msg {
@@ -369,6 +398,8 @@ pub enum Out {
     Stick,
     /// Add a key, begun for Spend from a backup, has its seed.
     SpendTook(faraday_add_key::Added),
+    /// Add a key, begun for the string a backup's round asked for, has it kept with its key.
+    StringKept,
     /// The worksheet begun for Make a new wallet loaded the key its set makes: the set's plain
     /// facts, for the wallet's slot.
     Codex32Made(faraday_codex_shares::Locked),
