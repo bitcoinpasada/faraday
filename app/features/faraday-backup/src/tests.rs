@@ -27,7 +27,9 @@ mod handover;
 mod held_in_part;
 #[cfg(test)]
 mod kef_options;
+#[cfg(test)]
 mod kef_paper;
+#[cfg(test)]
 mod kef_sample;
 mod lock_over_other_order;
 mod marks_kept;
