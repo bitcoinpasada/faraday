@@ -10,7 +10,7 @@ use faraday_bip::keys::{Fingerprint, Network, ScriptType};
 use faraday_bip::policy::{PolicyKey, Template, WalletPolicy, Wrapper};
 use faraday_crypto::work::Compute;
 use faraday_kernel::session::{
-    FileKind, FileView, Found, FoundSeed, FoundWallet, FoundXpub, WalletView,
+    FileKind, FileView, Found, FoundSeed, FoundWallet, FoundXpub, TimestampFile, WalletView,
 };
 use faraday_kernel::{FileId, WalletId};
 use faraday_keys::Keys;
@@ -30,6 +30,8 @@ pub(crate) struct Gives {
     xpub: Option<GivenXpub>,
     /// What a PSBT says: its signatures and what its first input spends.
     psbt: Option<PsbtSeen>,
+    /// What the file is to Check a timestamp (`crate::timestamp`).
+    pub(crate) timestamp: TimestampFile,
 }
 
 impl Gives {

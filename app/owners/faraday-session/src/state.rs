@@ -232,6 +232,10 @@ impl session::Read for State {
         self.files.keys_of(id)
     }
 
+    fn timestamp_file(&self, id: faraday_kernel::FileId) -> session::TimestampFile {
+        self.files.timestamp_file(id)
+    }
+
     fn found(&self) -> &session::Found {
         self.files.found()
     }

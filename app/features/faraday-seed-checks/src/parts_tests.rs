@@ -58,14 +58,7 @@ fn words_fingerprint(words: &str) -> Fingerprint {
 
 fn begun(v: &TestView) -> State {
     let mut s = blank(v);
-    send(
-        &mut s,
-        Msg::Own(Own::Begin {
-            for_check: false,
-            on_keys: false,
-        }),
-        v,
-    );
+    send(&mut s, Msg::Own(Own::Begin { for_check: false }), v);
     s
 }
 

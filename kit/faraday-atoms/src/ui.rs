@@ -811,6 +811,7 @@ impl<'f, A: Pressed> Ui<'f, A> {
             first: f.first,
             edges: f.edges,
             band: f.band,
+            reach: f.reach,
         }));
         self.anchors.extend(anchors);
         self.pane_box = pane_box.or(self.pane_box);

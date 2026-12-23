@@ -196,6 +196,7 @@ impl<A: Pressed> Ui<'_, A> {
                     edges: edges_px,
                     band: Some((top_px, bottom_px)),
                     keys: KeyFn::root(crate::Typing::Private),
+                    reach: None,
                 });
             }
             for f in &mut ui.fields[before..] {

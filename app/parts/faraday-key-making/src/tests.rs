@@ -383,7 +383,7 @@ fn a_card_typed_is_the_card_drawn() {
     }
 }
 
-/// Invariant: With a stick in, no entry, typed character or generator's answer is taken and no words, list or quiz's choice opens; what was entered stands for when it is out, and the generator is asked again by a press.
+/// Invariant: With a stick in, no entry or generator's answer is taken and no words, list or quiz's choice opens; what was entered stands for when it is out, and the generator is asked again by a press.
 /// Regression: One of the pad's presses, or the bytes asked for before the stick came, goes on making the key while the stick is in.
 /// Owner: app
 #[test]
@@ -398,7 +398,6 @@ fn a_stick_in_the_way_stops_the_making() {
         Msg::Press(Press::Way(Way::Hex.index())),
         Msg::Press(Press::List(Some(3))),
         Msg::Press(Press::WordsPage(true)),
-        Msg::Typed('h'),
     ] {
         let _ = with_stick(&mut s, m);
     }
@@ -690,9 +689,7 @@ fn an_entry_is_never_printed() {
         assert_eq!(format!("{p:?}"), name);
     }
     assert!(Msg::Press(Press::Roll(5)).public().is_none());
-    assert!(Msg::Typed('3').public().is_none());
     assert!(Msg::QuizSeed(Err(NoRandomness::System)).public().is_none());
-    assert_eq!(format!("{:?}", Msg::Typed('3')), "Typed { .. }");
 }
 
 /// Invariant: A lock wipes every secret the making holds: the entries of each source, the words made, the passphrase pair and the quiz; before it the making reports what is held, after it nothing.

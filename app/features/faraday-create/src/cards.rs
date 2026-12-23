@@ -62,7 +62,7 @@ impl MakeWallet {
                 | MakingPress::Dealt(_)
                 | MakingPress::Share(_) => false,
             },
-            MakingMsg::Typed(_) | MakingMsg::Pass(_) | MakingMsg::Drawn(_) => true,
+            MakingMsg::Pass(_) | MakingMsg::Drawn(_) => true,
             MakingMsg::QuizSeed(_) | MakingMsg::Split(_) => false,
         }
     }

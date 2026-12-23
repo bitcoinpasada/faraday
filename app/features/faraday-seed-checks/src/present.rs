@@ -81,17 +81,15 @@ impl Worded for Said {
 fn problem_text(p: &Problem, s: &'static Strings) -> Text {
     match p {
         Problem::NotSeed => Text::of(s.seed_check_not_seed),
-        Problem::NotInList { at, language } => Text::fill(
-            s.forms_word_not_in_list,
-            &[
-                &Text::num(u64::from(*at)),
-                &Text::of(
-                    faraday_word_grid::LANGUAGES
-                        .get(usize::from(*language))
-                        .map_or("", |l| l.name()),
-                ),
-            ],
-        ),
+        Problem::NotInList { at, language } => {
+            faraday_present::word_fault(faraday_word_grid::Fault::NotInList {
+                at: *at,
+                language: *language,
+            })
+        }
+        Problem::EmptyBox(at) => {
+            faraday_present::word_fault(faraday_word_grid::Fault::Empty { at: *at })
+        }
         Problem::Mnemonic(e) => faraday_strings::bip::bip39_error(e),
         Problem::Part(why) => faraday_present::part_problem(why, s),
         Problem::Shares(e) => Text::fill(
@@ -483,8 +481,7 @@ fn parts_blocks<'s>(f: &'s Flow, view: &View<'s>, s: &'static Strings) -> Vec<Bl
 }
 
 /// The word grid as the Seed card draws it: the count chips, the words taken in their places, the
-/// word being typed, and what it can still become (a pill each on the word keyboard, a line on
-/// the computer's keys).
+/// word being typed, and what it can still become, a pill each.
 fn typing_blocks<'s>(
     f: &'s Flow,
     view: &View<'_>,

@@ -977,6 +977,7 @@ pub fn draw_search<A: Pressed>(
                 edges: Vec::new(),
                 band: None,
                 keys: m.keys.clone(),
+                reach: None,
             });
         }
         if focused {

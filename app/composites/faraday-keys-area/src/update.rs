@@ -778,9 +778,9 @@ fn typed(state: &mut State, page: Page, key: Key, cx: &Ctx<'_>) -> Effects<Msg, 
             Msg::Randomness(faraday_randomness::Msg::Key(key)),
             cx,
         ),
-        // A form typed as text has its line's own route: a key the root hands over is one no
-        // field took, the line left by Escape, and is not typed in it.
-        Page::Entry if state.add_key.line_has_the_keys() => Effects::none(),
+        // Each field has its own route: a key the root hands over is one no field took, one left
+        // by Escape, and is not typed in it. On a page just opened the first key starts the words.
+        Page::Entry if state.add_key.a_field_has_the_keys() => Effects::none(),
         Page::Entry => Keys::update(state, Msg::AddKey(faraday_add_key::Msg::Key(key)), cx),
         // Each one's field takes its keys by its own route.
         Page::Bip85 | Page::Convert | Page::Vanity => Effects::none(),

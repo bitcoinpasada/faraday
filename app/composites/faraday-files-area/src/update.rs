@@ -740,7 +740,6 @@ impl Feature for Files {
                 visit_refuses(state, &faraday_stick_visit::Msg::from(p.clone()), view)
             }
             Msg::StickVisit(m) => visit_refuses(state, m, view),
-            // A key for the boot import's passphrase is the import's to refuse.
             // The boot import's passphrase and the sheet that makes a wallet stand over every popup:
             // a key their fields did not take goes to none under them.
             Msg::Key(_) if state.boot_import.passphrase_up() || state.menus.potential.is_some() => {

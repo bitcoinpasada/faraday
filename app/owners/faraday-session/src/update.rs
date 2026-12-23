@@ -162,7 +162,7 @@ impl FilesOwner for Session {
         mut files: CarriedFiles,
         cx: &Ctx<'_>,
     ) -> (State, Effects<Msg, Out>) {
-        let files = Files::carried(cx.compute, carried, &mut files);
+        let files = Files::carried(cx.compute, cx.view.mode.network, carried, &mut files);
 
         let mut state = State::new(cx.view.mode.network, files);
         state.store.set_stick(stick_in_the_way(cx.view.facts));
@@ -722,9 +722,11 @@ fn given(state: &mut State, id: ChangeId, change: AnyChange, cx: &Ctx<'_>) -> Ef
             }
         }
         Change::PutInbox(put) => {
-            let arrived = state
-                .files
-                .put_inbox(cx.compute, &put.name, put.bytes, put.scanned);
+            let network = cx.view.mode.network;
+            let arrived =
+                state
+                    .files
+                    .put_inbox(cx.compute, network, &put.name, put.bytes, put.scanned);
             let file = arrived.file;
             let came = arrived.how != session::Arrival::Already;
             let mut fx = answer(id, session::Done::PutInbox(Ok(arrived)));
@@ -741,6 +743,10 @@ fn given(state: &mut State, id: ChangeId, change: AnyChange, cx: &Ctx<'_>) -> Ef
         Change::ReadFile(read) => answer(
             id,
             session::Done::ReadFile(state.files.take(read.0).ok_or(KeyRefusal::NoSuchFile)),
+        ),
+        Change::ReadTimestamp(read) => answer(
+            id,
+            session::Done::ReadTimestamp(state.files.timestamp_bytes(read.0)),
         ),
         Change::HeldIsDigest(held) => crate::held::start(state, cx.compute, id, held),
         Change::RemoveFile(remove) => {

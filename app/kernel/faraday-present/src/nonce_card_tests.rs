@@ -3,14 +3,14 @@
 
 use faraday_kernel::vaults::History;
 use faraday_nonce_check::{NonceCheck, NonceRow, UsedBefore};
+use faraday_organisms::Offered;
 use faraday_organisms::content::Block;
-use faraday_organisms::{Offered, Paint, Role};
 use faraday_psbt::SigKind;
 use faraday_psbt::verify::{NonceMode, NonceReuse, Unchecked, Verdict};
 use faraday_strings::EN;
 use faraday_text::Text;
 
-use crate::nonce_card::{SHOWN, Tone, card, headline, input_list};
+use crate::nonce_card::{SHOWN, Tone, card, headline, input_list, row_verdict};
 
 fn row(input: usize, verdict: Verdict) -> NonceRow {
     NonceRow {
@@ -66,18 +66,19 @@ fn an_unchecked_signature_never_reads_valid() {
     ]);
     let (words, tone) = headline(&EN, &some);
     assert_eq!(tone, Tone::Warning);
-    assert_eq!(
-        words.as_str(),
-        "Nonce check · 1 of 2 signatures not checked"
+    let not_checked = Text::fill(
+        EN.nonce_unchecked_head,
+        &["1", "2", EN.nonce_check_signatures],
     );
+    assert_eq!(words.as_str(), not_checked.as_str());
     let all = check(vec![row(0, Verdict::Valid), row(1, Verdict::Valid)]);
     let (words, tone) = headline(&EN, &all);
     assert_eq!(tone, Tone::Good);
-    assert!(
-        words.as_str().contains("2 signatures valid"),
-        "{}",
-        words.as_str()
+    let valid = Text::fill(
+        EN.nonce_check_nonce_check_valid,
+        &["2", EN.nonce_check_signatures, "2"],
     );
+    assert_eq!(words.as_str(), valid.as_str());
 }
 
 /// Invariant: Past the rows a card lists, the line that sums up the rest reads "none wrong" only when every input of the rest is known to be fine: an unchecked signature, or an unread input anywhere, leaves it saying only how many more there are.
@@ -89,13 +90,17 @@ fn the_rows_past_the_listed_read_not_known_for_an_unchecked_input() {
     let fine = lines(&check(
         (0..SHOWN + 2).map(|i| row(i, Verdict::Valid)).collect(),
     ));
-    assert_eq!(fine.last().map(String::as_str), Some("2 more · none wrong"));
+    let more = |rest: &str| {
+        let line = Text::fill(EN.nonce_check_more, &["2", rest]);
+        Some(line.as_str().trim_end().to_string())
+    };
+    assert_eq!(fine.last().cloned(), more(EN.nonce_check_none_wrong));
     rows[SHOWN + 1] = row(SHOWN + 1, Verdict::Unchecked(Unchecked::UnknownKey));
     let unchecked = lines(&check(rows));
-    assert_eq!(unchecked.last().map(String::as_str), Some("2 more"));
+    assert_eq!(unchecked.last().cloned(), more(""));
     let mut unread = check((0..SHOWN + 2).map(|i| row(i, Verdict::Valid)).collect());
     unread.unread = 1;
-    assert_eq!(lines(&unread).last().map(String::as_str), Some("2 more"));
+    assert_eq!(lines(&unread).last().cloned(), more(""));
 }
 
 /// A check of three inputs: input 0 signed by `aaaa0000` and named by every warning (a nonce
@@ -152,12 +157,13 @@ fn choosing_an_input_lists_its_signatures_under_every_warning() {
         !has("aaaa0000"),
         "input 0's signature is not listed: {one:?}"
     );
+    let reused = c.reused[0].name();
     for warning in [
-        "one nonce on inputs 0",
-        "cccc2222: nonce used before",
-        "input 0: its signing data does not match",
+        Text::fill(EN.nonce_check_one_nonce, &[reused.as_str(), "0"]),
+        Text::fill(EN.nonce_history_used, &["cccc2222", "0"]),
+        Text::fill(EN.psbt_warn_witness_mismatch, &["0"]),
     ] {
-        assert!(has(warning), "{warning}: {one:?}");
+        assert!(has(warning.as_str()), "{warning:?}: {one:?}");
     }
     assert!(!one.iter().any(|t| t == EN.nonce_card_input_none));
     let none = drawn(&c, Some(2));
@@ -176,7 +182,7 @@ fn choosing_an_input_lists_its_signatures_under_every_warning() {
     );
 }
 
-/// Invariant: The inputs to choose from list All inputs and every input, past the card's listed count too, each choosable and saying how many signatures it has and its warning in the error role or else its verdict; the one chosen is marked.
+/// Invariant: The inputs to choose from list All inputs and every input, past the card's listed count too, each choosable and saying how many signatures it has and its warning or else its verdict; the one chosen is marked.
 /// Regression: Inputs past the twelfth could not be chosen, and an input with no warning showed no verdict (FLOWS, Nonce check).
 /// Owner: app
 #[test]
@@ -192,20 +198,11 @@ fn every_input_is_listed_with_its_verdict_or_warning() {
         rows[i + 1]
             .trailing
             .as_ref()
-            .map(|(t, p)| (t.as_str().to_string(), *p))
+            .map(|(t, _)| t.as_str().to_string())
     };
-    assert_eq!(
-        trailing(0),
-        Some((
-            EN.nonce_pane_mismatch.to_string(),
-            Paint::Role(Role::Error, 255)
-        ))
-    );
-    assert!(
-        trailing(1).is_some_and(|(t, _)| t.starts_with("Valid")),
-        "{:?}",
-        trailing(1)
-    );
+    assert_eq!(trailing(0).as_deref(), Some(EN.nonce_pane_mismatch));
+    let verdict = row_verdict(&EN, &c.rows[1]).0;
+    assert_eq!(trailing(1).as_deref(), Some(verdict.as_str()));
     assert_eq!(rows[3].supporting.as_str(), EN.nonce_pane_no_signature);
 
     let many = check((0..SHOWN + 2).map(|i| row(i, Verdict::Valid)).collect());

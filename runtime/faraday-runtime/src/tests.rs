@@ -1779,6 +1779,17 @@ fn draw_scrolled_sheet(_view: &View<'_>, ui: &mut Ui<'_, Press>) {
     });
 }
 
+/// A sheet over the page whose region holds a scroll of `ROOM` units past its view.
+fn draw_sheet_of_room(_view: &View<'_>, ui: &mut Ui<'_, Press>) {
+    ui.set_page(PAGE);
+    ui.add_sheet(SHEET);
+    ui.layer += 1;
+    let view = faraday_draw::geom::Rect::new(0, 0, 200, 200);
+    ui.region(faraday_atoms::region::Region::new(REGION, view), |_| {
+        f32::from(ROOM.get())
+    });
+}
+
 /// Two controls on the page, one a hiding press.
 fn draw_two_buttons(_view: &View<'_>, ui: &mut Ui<'_, Press>) {
     ui.set_page(PAGE);
@@ -1925,6 +1936,27 @@ fn a_sheet_opens_at_its_top_each_time() {
     ROOM.set(0);
     at(&mut runtime, 3_000);
     ROOM.set(1);
+    at(&mut runtime, 4_000);
+    assert_eq!(region_state(&runtime).0, 0.0);
+}
+
+/// Invariant: A sheet scrolled down whose content then becomes shorter stands at the new content's end in that same frame.
+/// Regression: The sheet kept the scroll of the longer content, so a one-line answer to a long form was off its top and the sheet looked empty.
+/// Owner: runtime
+#[test]
+fn a_sheet_whose_content_shrinks_shows_what_is_left() {
+    let mut runtime = drawing(draw_sheet_of_room);
+    ROOM.set(400);
+    at(&mut runtime, 1_000);
+    wheel(&mut runtime, 48);
+    for i in 1..=60 {
+        at(&mut runtime, 1_000 + 16 * i);
+    }
+    assert!(region_state(&runtime).0 > 20.0, "the sheet scrolls");
+    ROOM.set(20);
+    at(&mut runtime, 3_000);
+    assert_eq!(region_state(&runtime).0, 20.0);
+    ROOM.set(0);
     at(&mut runtime, 4_000);
     assert_eq!(region_state(&runtime).0, 0.0);
 }
@@ -2970,6 +3002,7 @@ fn draw_routed(ui: &mut Ui<'_, Press>, lines: bool) {
         edges: Vec::new(),
         band: lines.then_some((10, 50)),
         keys: keys.clone(),
+        reach: None,
     });
     ui.typing_here(Press(false), keys);
 }

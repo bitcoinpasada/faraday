@@ -24,8 +24,6 @@ macro_rules! words_keygen {
     keygen_cards_in_deck_order: "Cards in the order of a new deck",
     /// Note in `die_flip`.
     keygen_a_die_has_six: "A die has six faces",
-    /// Note in `type_char`.
-    keygen_no_more_are: "No more are needed",
     /// Text in `card`.
     keygen_card_already_drawn: "That card is already out of this deck",
     /// Note in `take_frame`.

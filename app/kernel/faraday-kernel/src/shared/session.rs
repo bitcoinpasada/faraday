@@ -60,6 +60,12 @@ pub trait Read {
     fn file_keys(&self, _id: FileId) -> Option<usize> {
         None
     }
+    /// What a file of the Inbox is to Check a timestamp, told from its bytes once, when it came
+    /// in, and never while drawing: public facts only. Any other file, and a reader that holds no
+    /// files, is nothing to it.
+    fn timestamp_file(&self, _id: FileId) -> TimestampFile {
+        TimestampFile::default()
+    }
     /// What the Inbox's files give together, worked out by the session owner when files, wallets
     /// or keys change and never while drawing: public facts only, by file handle.
     fn found(&self) -> &Found {
@@ -1879,6 +1885,37 @@ pub struct TakeFile(pub FileId);
 /// made a real take.
 pub struct ReadFile(pub FileId);
 
+/// What a held file is to Check a timestamp (`Read::timestamp_file`). A proof and a raw header are
+/// binary, so the session holds them as secrets; these facts say what a card may offer without
+/// the asker seeing a byte.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct TimestampFile {
+    /// The file starts as an OpenTimestamps proof does, and how the rest of it reads.
+    pub proof: Option<ProofFile>,
+    /// The file is a block header: its 80 bytes or their hex and, where the file is held as a
+    /// secret, a binary file that is a header the mode's network takes, whose hash meets its own
+    /// target.
+    pub header: bool,
+    /// The file is held as a secret, is of kind `Other`, reads as no text and gave no code. It was
+    /// not searched for a secret, so one may be in it: it may be compared with a digest
+    /// (`HeldIsDigest`), never read.
+    pub compared: bool,
+}
+
+/// How a file that starts as a proof does reads.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ProofFile {
+    /// The whole file is a proof.
+    Whole,
+    /// The file is no proof, for this reason.
+    Broken(faraday_ots::Error),
+}
+
+/// A read of a held proof's or block header's bytes, by its handle: given only for a file that
+/// `Read::timestamp_file` says is a whole proof or a header, and refused for any other. The file
+/// stays, and the bytes come in a buffer of their own.
+pub struct ReadTimestamp(pub FileId);
+
 /// What a held file is to a public SHA-256 (`HeldIsDigest`).
 #[derive(Public, Copy, PartialEq, Eq)]
 pub enum HeldDigest {
@@ -2176,6 +2213,8 @@ pub enum Change {
     TakeFile(TakeFile),
     /// Reads a file's bytes.
     ReadFile(ReadFile),
+    /// Reads a held proof's or block header's bytes.
+    ReadTimestamp(ReadTimestamp),
     /// Checks whether a held file is a digest.
     HeldIsDigest(HeldIsDigest),
     /// Takes a file out of the session.
@@ -2292,6 +2331,8 @@ pub enum Done {
     TakeFile(Result<Bytes, Refusal>),
     /// The file's bytes, or why not.
     ReadFile(Result<Bytes, Refusal>),
+    /// The proof's or the header's bytes, or why not.
+    ReadTimestamp(Result<Bytes, Refusal>),
     /// What the held file's digest says.
     HeldIsDigest(HeldDigest),
     /// The file was removed or refused.
@@ -2368,6 +2409,7 @@ change!(Session, PutOutboxPairBeside => Result<PlacedPair, Refusal>, Err(Refusal
 change!(Session, PutInbox => Result<Arrived, Refusal>, Err(Refusal::Unfinished));
 change!(Session, TakeFile => Result<Bytes, Refusal>, Err(Refusal::Unfinished));
 change!(Session, ReadFile => Result<Bytes, Refusal>, Err(Refusal::Unfinished));
+change!(Session, ReadTimestamp => Result<Bytes, Refusal>, Err(Refusal::Unfinished));
 change!(Session, HeldIsDigest => HeldDigest, HeldDigest::Gone);
 change!(Session, RemoveFile => Result<(), Refusal>, Err(Refusal::Unfinished));
 change!(Session, RenameFile => Result<(), Refusal>, Err(Refusal::Unfinished));

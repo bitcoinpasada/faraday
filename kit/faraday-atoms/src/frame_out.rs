@@ -235,10 +235,10 @@ impl<R: Pressed> FrameOut<R> {
                     Some((_, bottom)) if y >= bottom => y - bottom + 1,
                     _ => 0,
                 };
-                let (l, r) = (
+                let (l, r) = f.reach.unwrap_or((
                     f.edges.first().copied().unwrap_or(x),
                     f.edges.last().copied().unwrap_or(x),
-                );
+                ));
                 (rows, (l - x).max(x - r).max(0))
             })?;
         line.keys.place(crate::field::Place {

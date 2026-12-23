@@ -1,7 +1,7 @@
 # The test architecture and the test-header lint
 
 **Kind:** Spec
-**Open:** the tests written before the testing standard (F360) are not yet judged by it (§1.5); most parsers have no hostile-input sweep (`tools/fuzz-sweeps.missing`); many crates' tests are not yet one binary (`tools/test-binaries.unmoved`), and three files still skip by hand (`tools/test-skips.unmoved`); §8.1's conformance tests, driver and builders; the product tests of §8's table, the tours not yet written (§5.1), and the leak flows of the reveals `lint-leak-reveals` lists as having none (§6.2, TS19). The test support, the kinds, the lints, and the sweep and skip helpers are built.
+**Open:** the tests written before the testing standard (F360) are not yet judged by it (§1.5); most parsers have no hostile-input sweep (`tools/fuzz-sweeps.missing`); many crates' tests are not yet one binary (`tools/test-binaries.unmoved`), and three files still skip by hand (`tools/test-skips.unmoved`); §8.1's conformance tests, driver and builders; the product tests of §8's table, the tours not yet written (§5.1), the leak flows of the reveals `lint-leak-reveals` lists as having none (§6.2, TS19), and those of the features that hold a secret and have none (§6.2, TS18). The test support, the kinds, the lints, and the sweep and skip helpers are built.
 
 This section makes `docs/plan/ARCHITECTURE-PLAN.md` §3 exact. It names the kinds of test `next`
 has, the layer that owns each kind of rule, and where each kind of test lives and what it may
@@ -690,7 +690,8 @@ idle or ended.
 - **Rule TS18.** Every feature whose state holds a typed, scanned or shown secret has a leak flow,
   and the leak crate's `flows` match over the device composite's features has no wildcard arm, so
   a new feature does not compile there until it has one or a line saying it holds no secret.
-  Held by the compiler. This carries `main`'s `tests/leaks/areas.rs`.
+  Held by the compiler, over `faraday_device::frame::Child` in `tests/leaks/areas.rs`, which
+  carries `main`'s. **Open:** the features that match names as holding a secret no flow walks yet.
 - **Rule TS19.** The path the impact rule `keys.new-reveal` names is the leak crate's
   `tests/leaks/reveals.rs`; section 09 gives the crate's directory. The file matches
   `faraday_keys::Reveal` (and its `Part`) with no wildcard and names each arm's flows.
@@ -700,6 +701,8 @@ idle or ended.
   on every run and fails once one of them has a flow. Held by the compiler and that lint.
 - The test secrets are published vectors, long and unusual, as on `main` (SECRET-LEAKS §3); a
   PIN is looked for only in its own tests.
+- A leak flow sees its secret live before it asks that none is left (`harness::held_now`): a form
+  the app never holds, a line drawn that no block keeps whole, would pass with nothing looked for.
 - A leak flow's header Invariant names the flow ("A seed typed in Add a key is not live after a
   lock"); the flows of one feature differ by the way in.
 
