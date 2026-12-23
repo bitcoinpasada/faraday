@@ -99,6 +99,10 @@ impl Feature for Feat {
         if let Notice::Left = notice {
             state.paste.forget();
             state.from_vault.forget();
+            // A correction is of one visit: the tick is off when the form opens again, and what was
+            // typed stays with the marks of the strings in.
+            state.correction.leave();
+            state.ways.take_unreadable(false);
         }
         // Left for the spend it was begun for with a key refused or with nothing typed: a refused
         // key is dropped, and Add a key opened next is for itself.
@@ -164,6 +168,8 @@ impl Feature for Feat {
                 | Press::Passphrase
                 | Press::Scan
                 | Press::Stick
+                | Press::Correct(_)
+                | Press::Retype
                 | Press::Keep
                 | Press::Replace
                 | Press::Words(_)

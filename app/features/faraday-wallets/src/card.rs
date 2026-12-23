@@ -367,6 +367,11 @@ fn chart<'s>(
                     ));
                 }
             }
+            // What a corrected codex32 string left the key held here (`docs/CODEX32.md` §8.4).
+            let corrected = fp
+                .filter(|f| loaded.contains(f))
+                .and_then(|f| view.session.key_mark(f));
+            lines.extend(corrected.map(faraday_present::correction::mark_label));
             let way = fp.and_then(|f| {
                 crate::vault_keys::way_in(view, w.id, f, (loaded.contains(&f), short))
             });

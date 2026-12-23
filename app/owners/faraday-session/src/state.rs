@@ -195,6 +195,10 @@ impl session::Read for State {
         self.store.infos().map(|(id, _)| id).collect()
     }
 
+    fn key_mark(&self, fp: faraday_bip::keys::Fingerprint) -> Option<session::Mark> {
+        self.store.mark_of(fp)
+    }
+
     fn published_pending(&self) -> Option<KeyId> {
         self.store.published_pending()
     }

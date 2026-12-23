@@ -2336,13 +2336,13 @@ feature = ["codex-shares"]
 [[module]]
 main = "faraday/faraday-core/src/codex32_correct/mod.rs"
 fate = "port"
-next = ["app/features/faraday-codex-shares/src/correct.rs"]
+next = ["app/parts/faraday-ways-in/src/correct.rs"]
 feature = ["codex-shares"]
 
 [[module]]
 main = "faraday/faraday-core/src/codex32_correct/screen.rs"
 fate = "port"
-next = ["app/features/faraday-codex-shares/src/model.rs", "app/features/faraday-codex-shares/src/present.rs"]
+next = ["app/kernel/faraday-present/src/correction.rs"]
 feature = ["codex-shares"]
 
 [[module]]

@@ -285,6 +285,13 @@ impl Msg {
         Msg::CodexShares(faraday_codex_shares::Msg::Back)
     }
 
+    /// Back over the correction of a codex32 string on Add a key: Check the boxes, the string back
+    /// as typed.
+    #[must_use]
+    pub fn correction_back() -> Msg {
+        Msg::AddKey(faraday_add_key::Msg::check_the_boxes())
+    }
+
     /// Back from the worksheet's first card: what it held goes, asked about first.
     #[must_use]
     pub fn sheet_discard() -> Msg {

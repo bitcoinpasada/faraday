@@ -7,6 +7,8 @@
 
 mod add;
 mod check;
+#[cfg(test)]
+mod correct_tests;
 mod electrum;
 mod model;
 mod msg;

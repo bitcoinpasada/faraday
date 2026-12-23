@@ -639,10 +639,7 @@ pub(crate) fn made<'s>(m: &'s Make, n: Option<Shown<'s>>, out: &mut Vec<Block<'s
     // What the person checks on another device, as the correction's mark and the key text read:
     // the mark beside the key's fingerprint, the fingerprint and the sets to try below it.
     if let Some(mark) = m.mark() {
-        out.push(crate::correct_screen::mark_line(Shown::plain(match mark {
-            crate::correct::Mark::Corrected => EN.codex32_correct_entry_corrected,
-            crate::correct::Mark::Repaired => EN.codex32_correct_repairs_unchecked,
-        })));
+        out.push(faraday_present::correction::mark_line(mark));
     }
     out.push(Block::Buttons(vec![ButtonModel {
         label: Shown::plain(EN.codex32_check_on_another),

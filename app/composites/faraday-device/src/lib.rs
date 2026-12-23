@@ -128,6 +128,12 @@ impl Page {
         matches!(self, Page::Keys(faraday_keys_area::Page::KeyGen))
     }
 
+    /// Add a key's page, whose codex32 form's correction Back closes first.
+    #[must_use]
+    pub fn is_add_key(&self) -> bool {
+        matches!(self, Page::Keys(faraday_keys_area::Page::Entry))
+    }
+
     /// Whether a stick arriving while the page is shown is taken by it, never by the stick visit:
     /// the backup flow, at any step (`main`'s `flow_stick_arrived`). The wallets area's page tells.
     #[must_use]

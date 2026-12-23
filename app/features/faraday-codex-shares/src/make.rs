@@ -28,12 +28,12 @@ use faraday_port::event::Key;
 use faraday_text::Text;
 use faraday_text::secret::SecretText;
 
-use crate::correct::Mark;
 use crate::msg::Press;
 use crate::types::{
     Begin, CARDS, Card, Cell, DIE_SIZES, DiceChoice, DieRow, Given, Note, PANEL_MAX, SPLITS, Split,
     Tab, Taken, WAYS, Way, char_of, step, symbol_of,
 };
+use faraday_kernel::session::Mark;
 
 /// A rolled character's faces, in order, and the pairs they completed.
 type Rolled = (Zeroizing<Vec<u8>>, Zeroizing<Vec<DieRow>>);

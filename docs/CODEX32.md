@@ -338,8 +338,8 @@ working, and every computed cell opens to what made it (§6.4, §7.4).
   against python-codex32's decoder (F79,
   `tools/crosscheck/area_codex32_correct.py`) over that corpus and random
   damage up to and past the bound.
-- **§8.4's screens** (C7), `app/features/faraday-codex-shares`:
-  `Correction`, which a codex32 form holds, fresh with the tick off each
+- **§8.4's screens** (C7), `app/parts/faraday-ways-in` (`correct.rs`):
+  `Correction`, which Add a key's codex32 form holds, fresh with the tick off each
   time the form opens. Its `offer` makes the one decode, with a string of
   the set already in as `held`; a refusal is its own line (no correction
   within the bound, too many unreadable boxes, boxes 4 to 8 fixed by the
@@ -353,13 +353,19 @@ working, and every computed cell opens to what made it (§6.4, §7.4).
   read by `Codex32::parse` like any string typed. A string taken carries
   its mark (`Mark::Corrected`, "Share entry corrected"; `Mark::Repaired`,
   "Share repairs unchecked", the string "Repaired, not checked"), and the
-  key the strings make carries the strongest (`key_mark`, `KeyMarks` by
-  fingerprint, never removed). `screen.rs` draws the tick's row, the
-  panel in place of the form's field and the line beside a fingerprint;
-  drawing works nothing out, and a press, a key or a frame does no costly
-  work (`faraday/faraday-core/tests/all/codex32_correct.rs`). The codex32
-  form does not hold it yet: the tick, `?` on the keyboard and the
-  fingerprint's line appear once the form (C5, C6) carries it.
+  key the strings make goes to the session with the strongest
+  (`KeyInput::Corrected`), which keeps it by fingerprint until a lock and
+  never weakens it (`Read::key_mark`). `faraday-present`'s `correction`
+  draws the tick's row, the panel in place of the form's field, the line
+  under a repaired string and the key's line: on the session pane, on
+  Wallets and on a wallet's chart. Drawing works nothing out; the one
+  decode is the press's that adds the string. The form's line takes `?`
+  only while the tick is on, a string scanned into the form is offered a
+  correction as one typed is, and leaving the page turns the tick off,
+  the strings in and their marks staying. Back over what it shows, and a
+  keyboard's Escape, is **Check the boxes**. Tested in
+  `app/features/faraday-add-key/src/correct_tests.rs` and, by presses on
+  the device, `codex32_correct.rs`.
 - **Make codex32 shares** (C5, §6, §7), the feature
   `app/features/faraday-codex-shares` (`state.rs` and `update.rs`, the
   flow's state and presses; `present.rs`, its cards), opened from New key's Start card

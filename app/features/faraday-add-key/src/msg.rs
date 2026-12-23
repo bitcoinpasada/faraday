@@ -91,6 +91,14 @@ pub enum Msg {
     },
 }
 
+impl Msg {
+    /// **Check the boxes** of the correction shown (`docs/CODEX32.md` §8.4), which Back over it is.
+    #[must_use]
+    pub fn check_the_boxes() -> Msg {
+        Msg::Press(Press::Correct(ways::correct::Press::CheckBoxes))
+    }
+}
+
 impl From<Press> for Msg {
     fn from(press: Press) -> Msg {
         Msg::Press(press)
@@ -182,6 +190,11 @@ pub enum Press {
     Unlock(FileId),
     /// Check a signer's **Open a vault**, with no vault file held.
     OpenVaults,
+    /// The correction of a codex32 string whose checksum fails (`docs/CODEX32.md` §8.4): the tick
+    /// Suggest corrections, and what stands in place of the line while a correction is proposed.
+    Correct(ways::correct::Press),
+    /// The re-entry's field pressed: the changed boxes have the keys.
+    Retype,
     /// Keep the codex32 string held at the index typed.
     Keep,
     /// Replace the string held with the one typed.
