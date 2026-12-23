@@ -234,7 +234,7 @@ fn a_lock_seals_nothing_where_memory_is_too_short_and_keeps_the_changes() {
 }
 
 /// Invariant: an idle lock that finds too little memory free for the memory step picked in Memory seals the vault at the step its file has, whether or not anything else in it changed, and the Locked sheet is told.
-/// Regression: the step was dropped before the vault was met again, so one with nothing else changed was closed unsealed and no one was told the step was not taken.
+/// Regression: the step was dropped before the vault was met again, so one with nothing else changed was closed unsealed and no one was told the step was not taken (main f65ef4ddc).
 /// Owner: app
 #[test]
 fn an_idle_lock_short_of_memory_for_a_new_step_seals_at_the_files_own_and_says_so() {

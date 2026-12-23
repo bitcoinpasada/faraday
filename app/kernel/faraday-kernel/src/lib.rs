@@ -10,6 +10,7 @@
 // The derives write `::faraday_kernel::..` paths; inside this crate they name the crate itself.
 extern crate self as faraday_kernel;
 
+pub mod carry;
 pub mod cx;
 pub mod effects;
 pub mod feature;
@@ -29,9 +30,12 @@ pub mod words;
 /// What the derives name; `lint-secrets` refuses this path anywhere but in derive output (A14).
 #[doc(hidden)]
 pub mod __private {
+    pub use faraday_port::bytes::Bytes;
+
     pub trait Sealed {}
 }
 
+pub use carry::CarryField;
 pub use cx::{
     Clock, ClockLent, Ctx, Derived, Downloads, Edits, Facts, FactsChanged, Handout, HoldDone,
     HoldLent, Memo, Mode, Modes, NoStick, NoteUp, PracticeSamples, Running, SAMPLE_AEZEED,

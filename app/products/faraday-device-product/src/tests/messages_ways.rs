@@ -24,12 +24,13 @@ const SIGNED: &str = "tb1qv0a20kkj63gek9mldffmgvqxjpjz6m72s2e3h5\nJ1q5LAmYXC2Kqe
 const SIGNED_NAME: &str = "message-signed.txt";
 
 /// The Sign a message notes a lock carries: `SIGNED_NAME` signed by a key of fingerprint
-/// `0badf00d`, which no key loaded here has, held for that key's backup. Its form is the feature's
-/// carry: the name's length in two bytes, the name, the fingerprint and 1 for held.
+/// `0badf00d`, which no key loaded here has, held for that key's backup. Its form is the carry's
+/// (`CarryField`): one file, the name's length and the name, the fingerprint and 1 for held, each
+/// count in four bytes.
 fn held_note() -> Vec<u8> {
-    let mut out = Vec::new();
+    let mut out = 1u32.to_le_bytes().to_vec();
     let name = SIGNED_NAME.as_bytes();
-    out.extend_from_slice(&u16::try_from(name.len()).unwrap_or(0).to_le_bytes());
+    out.extend_from_slice(&u32::try_from(name.len()).unwrap_or(0).to_le_bytes());
     out.extend_from_slice(name);
     out.extend_from_slice(&[0x0b, 0xad, 0xf0, 0x0d]);
     out.push(1);

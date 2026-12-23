@@ -399,7 +399,7 @@ fn at<const RUNNER: bool>(flow: &Flow<Two<RUNNER>>) -> Step {
 }
 
 /// Invariant: A step flow that moves to another step takes any secret its old step showed off the screen at once, whether the person pressed Forward or an answer moved it on.
-/// Regression: The runner stopped calling `hide` when the step changed.
+/// Regression: The runner stopped calling `hide` when the step changed (main 9b1480bf6, f4aed390e).
 /// Owner: app
 #[test]
 fn a_step_that_changes_hides_what_the_old_one_showed() {

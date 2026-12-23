@@ -429,7 +429,7 @@ impl<P: Copy + Eq> Nav<P> {
 }
 /// The frame sheets by kind (06 §4.4); the stack's order is `Ord`.
 #[derive(Public, Copy, PartialEq, Eq, PartialOrd, Ord)]
-pub enum FrameSheet { Lock, LockAsk, IdleWarn, NewInput, Devices, Power, Guide,
+pub enum FrameSheet { LockAsk, IdleWarn, NewInput, Lock, Devices, Power, Guide,
                       Restart, Uninstall, LetThrough, How }
 /// Which child holds the camera, recorded by each composite from its children's outs.
 #[derive(Public, Copy, PartialEq, Eq)] pub struct Holder(pub u8);

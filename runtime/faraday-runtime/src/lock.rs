@@ -273,6 +273,8 @@ impl<R: Root> Runtime<R> {
         // again over it, as `main`'s did (the owner's call of 2026-11-30).
         let moved = core::mem::take(&mut self.moving);
         self.phase = Phase::Running;
+        // What the hide took off a page that has no eye comes back with no press.
+        self.hiding();
         if moved && let Some(addr) = self.root.mode_cancel_asked() {
             self.queue.push(Item::Msg(addr));
         }
@@ -309,6 +311,7 @@ impl<R: Root> Runtime<R> {
     /// the scope (all of them where `whole`), a camera stream is turned off (R17), and the next
     /// frame is painted whole with no motion state kept.
     fn hide_scope(&mut self, whole: bool) {
+        self.hiding();
         for part in PARTS {
             if self.tops.built(part) && (whole || in_scope::<R>(part)) {
                 self.queue.push(Item::Notice(part, Pending::Hide));

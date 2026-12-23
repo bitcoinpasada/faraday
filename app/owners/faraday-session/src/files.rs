@@ -157,7 +157,7 @@ fn picture_tells_secret(c: &Compute, bytes: &[u8]) -> bool {
 /// The SHA-256 of each Outbox file the person held to save as it is (F129), carried beside the
 /// Outbox so that the next scope marks them again. The mark follows the bytes, never the name: a
 /// name can be reused by another file.
-#[derive(Public, Default)]
+#[derive(Public, CarryValue, Default)]
 pub(crate) struct Marks(Vec<[u8; 32]>);
 
 pub(crate) const SECRET_OUT: CarryName = CarryName::new("session.secret-out", false, true);
@@ -167,18 +167,6 @@ pub(crate) const SECRET_OUT: CarryName = CarryName::new("session.secret-out", fa
 /// not read its codes again (`main`'s `pictures`).
 pub(crate) const PUBLIC_PICTURES: CarryName =
     CarryName::new("session.public-pictures", false, true);
-
-impl CarryValue for Marks {
-    /// Each digest, 32 bytes.
-    fn encode(&self) -> Bytes {
-        Bytes::new(self.0.iter().flatten().copied().collect())
-    }
-
-    fn decode(bytes: &[u8]) -> Option<Self> {
-        let (digests, rest) = bytes.as_chunks::<32>();
-        rest.is_empty().then(|| Marks(digests.to_vec()))
-    }
-}
 
 /// Costs, for a picture, a PNG decoded and searched for codes (`Work::PngDecode`) and a
 /// `public_code` of each; for an EFI image, an RSA verification per certificate it carries.

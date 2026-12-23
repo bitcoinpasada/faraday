@@ -7,7 +7,7 @@ use faraday_bip::policy::{KeyPath, WalletPolicy};
 use faraday_crypto::work::Compute;
 use faraday_intake::wallet::{policy_network, wallet_name};
 use faraday_kernel::session::{AddRefusal, Confirm, WalletSource, WalletView};
-use faraday_kernel::{AtLock, Holds, WalletId};
+use faraday_kernel::{AtLock, Carried, CarryName, CarryValue, Holds, Public, WalletId};
 use faraday_keys::{Keys, Refusal};
 use faraday_secrets::{SecretKind, TextCheck, check};
 use faraday_text::Text;
@@ -35,7 +35,17 @@ pub(crate) struct Wallets {
     /// what `add` held back. The sheet's content went back to the asker with `Unconfirmed`.
     asked: Vec<Text>,
     confirmed: Vec<Text>,
+    /// The wallets whose check passed since power-on, held or not: one that comes in again reads
+    /// checked (`main`'s `checked_wallets`).
+    checked: Vec<faraday_bip::policy::WalletId>,
 }
+
+/// The wallets checked, by the hash of the whole descriptor, in hex: never the descriptor, whose
+/// keys a lock lets go. Not carried where the mode changes, as `main` kept nothing there.
+#[derive(Public, CarryValue)]
+struct Checked(Vec<Text>);
+
+pub(crate) const CHECKED: CarryName = CarryName::new("session.checked-wallets", false, false);
 
 /// What an `add` did to the wallets held.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -56,6 +66,25 @@ impl Came {
 }
 
 impl Wallets {
+    /// What a lock leaves the next scope: which wallets were checked.
+    pub(crate) fn carry(&self, into: &mut Carried) {
+        if !self.checked.is_empty() {
+            let ids = self.checked.iter().map(|id| id.to_hex()).collect();
+            into.put(CHECKED, &Checked(ids));
+        }
+    }
+
+    /// The wallets the last scope left as checked. An id that is none is dropped: its wallet is
+    /// only checked once more.
+    pub(crate) fn restore(&mut self, carried: &mut Carried) {
+        if let Some(Checked(ids)) = carried.take(CHECKED) {
+            self.checked = ids
+                .iter()
+                .filter_map(|id| faraday_bip::policy::WalletId::from_hex(id))
+                .collect();
+        }
+    }
+
     pub(crate) fn views(&self) -> &[WalletView] {
         &self.views
     }
@@ -124,6 +153,7 @@ impl Wallets {
         }
         let network = policy_network(&policy, keys.network());
         follow(keys, network).map_err(AddRefusal::Refused)?;
+        let wallet = policy.id();
         let id = WalletId::minted(self.next);
         self.next = self.next.saturating_add(1);
         self.meta.push(Meta {
@@ -136,7 +166,7 @@ impl Wallets {
             name: named(c, name.as_ref()),
             policy,
             source,
-            checked: false,
+            checked: self.checked.contains(&wallet),
             network: network.unwrap_or_else(|| keys.network()),
             ticks: Vec::new(),
         });
@@ -215,6 +245,10 @@ impl Wallets {
             return false;
         };
         self.views[at].checked = true;
+        let wallet = self.views[at].policy.id();
+        if !self.checked.contains(&wallet) {
+            self.checked.push(wallet);
+        }
         true
     }
 
@@ -283,6 +317,7 @@ impl AtLock for Wallets {
         self.meta.clear();
         self.asked.clear();
         self.confirmed.clear();
+        self.checked.clear();
     }
 }
 

@@ -201,10 +201,15 @@ pub(crate) fn begin_lock(
             run.seal = seal;
             run.idle = idle;
             for t in targets {
-                let known = run.running.as_ref().is_some_and(|r| r.id == t.id)
-                    || run.queue.iter().any(|q| q.id == t.id);
-                if !known {
-                    run.queue.push_back(t);
+                // One met already is not met twice, but what this lock may let go it may let go.
+                match run
+                    .running
+                    .iter_mut()
+                    .chain(run.queue.iter_mut())
+                    .find(|k| k.id == t.id)
+                {
+                    Some(known) => known.named = t.named,
+                    None => run.queue.push_back(t),
                 }
             }
             Next::Nothing

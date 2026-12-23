@@ -4,7 +4,6 @@
 
 use faraday_kernel::vaults::{self, Standing};
 use faraday_kernel::{Carried, CarryName, CarryValue, Public};
-use faraday_port::bytes::Bytes;
 use faraday_text::Text;
 
 use crate::state::Open;
@@ -16,7 +15,7 @@ pub const ON_STICK: CarryName = CarryName::new("vaults.on_stick", false, true);
 const MOST: usize = 256;
 
 /// One vault file's bytes on a stick.
-#[derive(Public, PartialEq, Eq)]
+#[derive(Public, CarryValue, PartialEq, Eq)]
 pub struct Seen {
     /// The SHA-256 of the bytes.
     pub sha: [u8; 32],
@@ -25,7 +24,7 @@ pub struct Seen {
 }
 
 /// Every vault file's bytes known to be on a stick, oldest first.
-#[derive(Default, Public)]
+#[derive(Default, Public, CarryValue)]
 pub struct OnSticks(pub(crate) Vec<Seen>);
 
 impl OnSticks {
@@ -56,30 +55,6 @@ impl OnSticks {
     /// The label of the stick the bytes `sha` are on, if one is known.
     pub(crate) fn label(&self, sha: &[u8; 32]) -> Option<&Text> {
         self.0.iter().find(|s| s.sha == *sha).map(|s| &s.label)
-    }
-}
-
-impl CarryValue for OnSticks {
-    /// Per file: the SHA-256 (32 bytes), then the label (its length in four bytes, then its
-    /// bytes).
-    fn encode(&self) -> Bytes {
-        let mut out = Vec::new();
-        for s in &self.0 {
-            out.extend_from_slice(&s.sha);
-            crate::summaries::put_text(&mut out, s.label.as_str());
-        }
-        Bytes::new(out)
-    }
-
-    fn decode(mut bytes: &[u8]) -> Option<Self> {
-        let bytes = &mut bytes;
-        let mut all = Vec::new();
-        while !bytes.is_empty() {
-            let sha = crate::summaries::take_hash(bytes)?;
-            let label = crate::summaries::take_text(bytes)?;
-            all.push(Seen { sha, label });
-        }
-        Some(OnSticks(all))
     }
 }
 

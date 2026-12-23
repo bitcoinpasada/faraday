@@ -297,7 +297,7 @@ mod tests {
     }
 
     /// Invariant: The idle warning put away brings back the sheet it came over, and the warning that comes again after input hides what is on show again.
-    /// Regression: The Power sheet is lost under a warning, or a second warning leaves what a page showed since on the screen.
+    /// Regression: The Power sheet is lost under a warning, or a second warning leaves what a page showed since on the screen (main 8e682d57c).
     /// Owner: app
     /// Holds: main `idle.rs:174` (`put_away_idle_warning`) and `state.rs:2606` (`secrets_off_screen` at every warning).
     #[test]
