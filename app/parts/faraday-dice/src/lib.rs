@@ -1,6 +1,5 @@
-//! A part of the app: the computer's dice, the one-die roller and the five-dice roller
-//! (`docs/CODEX32.md` §5.6), shared by Add randomness and the codex32 worksheet so that no
-//! feature depends on another. The rollers hold the logic only: their drawing is the host
+//! A part of the app: the computer's die (`docs/CODEX32.md` §5.6), apart from Add randomness so
+//! that no feature depends on another. The roller holds the logic only: its drawing is the host
 //! feature's, because a part names no kit crate.
 
 #![cfg_attr(
@@ -8,13 +7,9 @@
     deny(clippy::unwrap_used, clippy::expect_used, clippy::panic)
 )]
 
-mod five;
 mod pad;
 mod roller;
-#[cfg(test)]
-mod tests;
 mod timing;
 
-pub use five::{Act as FiveAct, FiveRoller, REACHES, Reach, Where};
 pub use pad::{Pad, STRONG_BITS};
 pub use roller::{Act, PerClick, Roller, Sim};

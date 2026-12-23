@@ -443,3 +443,24 @@ fn the_eye_masks_the_sheets_and_asks_before_showing_them_again() {
         );
     }
 }
+
+/// Invariant: The first face rolled for a share's first character, before any box of the share holds one, is drawn as a secret, its die's row and, where the dice sheet stands, its track; masked by the eye nothing on the page is. At a wide window and on the Pi's panel.
+/// Regression: The rolls and the bits were drawn as plain text, so a frame showing what makes a share was one the runtime could keep (the commit that fixed it).
+/// Owner: app
+#[test]
+fn a_roll_on_the_dice_page_is_drawn_as_a_secret() {
+    let secret = |run: &Run| {
+        run.runtime
+            .seen()
+            .ink
+            .is_some_and(|ink| ink.0.iter().any(|i| i.secret))
+    };
+    for size in SIZES {
+        let mut run = on_the_way_from(on_keys(size), "cash", 0);
+        assert!(!secret(&run), "nothing rolled yet at {size:?}");
+        tap(&mut run, &sheet(S::Face(4)));
+        assert!(secret(&run), "the roll at {size:?}");
+        tap(&mut run, &sheet(S::Eye));
+        assert!(!secret(&run), "masked at {size:?}");
+    }
+}

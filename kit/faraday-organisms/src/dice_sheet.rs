@@ -119,8 +119,12 @@ pub fn draw<A: Pressed>(
     ui.press_box(x, cy, w, TOUCH, m.toggle.clone());
     cy += TOUCH;
     if m.open {
-        cy += tree(m, ui, x, cy, w.min(CODEX32_TREE_MAX_W));
-        cy += tracks(m, ui, x, cy, w);
+        // The path and the rolls make a share's character: they are as secret as it.
+        let secret = !m.masked && m.dice.iter().any(|d| d.first.is_some());
+        cy += ui.marking(secret, |ui| {
+            let tree = tree(m, ui, x, cy, w.min(CODEX32_TREE_MAX_W));
+            tree + tracks(m, ui, x, cy + tree, w)
+        });
         cy += GAP;
     }
     cy - y
@@ -466,4 +470,56 @@ fn tree<A: Pressed>(m: &DiceSheetModel<'_, A>, ui: &mut Ui<'_, A>, x: f32, y: f3
         _ => h += ui.line_as(BODY_M.mono()) + GAP_SMALL,
     }
     h
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use faraday_atoms::ui::testing::{P, at_rest, canvas, frame};
+
+    fn model(first: Option<u8>, masked: bool) -> DiceSheetModel<'static, P> {
+        let die = |n: u8| DieTrack {
+            name: Text::formatted(format_args!("Die {n}")),
+            body: (0, 0, 0),
+            ink: (255, 255, 255),
+            first: first.filter(|_| n == 1),
+            second: None,
+            bit: None,
+        };
+        DiceSheetModel {
+            words: DiceWords {
+                head: "Dice",
+                tracks: "Tracks",
+                free: "Free",
+                pads: "Pads",
+                pads_large: "Pads (d7+)",
+                mask: "\u{2022}",
+            },
+            open: true,
+            toggle: P(1),
+            faces: 6,
+            dice: (1..=5).map(die).collect(),
+            leaves: &[b'q'; 32],
+            masked,
+            path_line: None,
+            unit: None,
+        }
+    }
+
+    /// Invariant: The dice sheet with one face rolled says its frame shows a secret; with none rolled, or masked, it does not.
+    /// Regression: The rolls that make a share's character were drawn as plain text, so the runtime could keep the frame (the commit that fixed it).
+    /// Owner: kit
+    #[test]
+    fn a_dice_sheet_with_a_roll_marks_its_frame_a_secret() {
+        let drawn = |m: &DiceSheetModel<'_, P>| {
+            let mut c = canvas(160);
+            let out = frame(&mut c, &at_rest(None), |ui| {
+                draw(m, ui, (0.0, 0.0, 600.0));
+            });
+            (out.secret, c.ink().iter().any(|i| i.secret))
+        };
+        assert_eq!(drawn(&model(Some(4), false)), (true, true));
+        assert_eq!(drawn(&model(Some(4), true)), (false, false));
+        assert_eq!(drawn(&model(None, false)), (false, false));
+    }
 }

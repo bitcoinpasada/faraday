@@ -1973,18 +1973,8 @@ pub const CODEX32_MARK_GAP: f32 = 4.0;
 /// characters, so every box carries one without crowding them.
 pub const CODEX32_STRING_NUMBER: f32 = 9.0;
 
-// ----- The five-dice roller (docs/CODEX32.md §5.6) -----
+// ----- The dice's colours (docs/CODEX32.md §5.1) -----
 
-/// The five-dice roller: the gap between two dice.
-pub const ROLLER_FIVE_GAP: f32 = 8.0;
-
-/// Each die's two rolls side by side (CODEX32 §5.6): a marker's or a
-/// die's side.
-pub const ROLLER_PAIR_DIE: f32 = 32.0;
-/// A column of the pairs: the first roll's, the second roll's.
-pub const ROLLER_PAIR_COL: f32 = 76.0;
-/// The die's name before its pair.
-pub const ROLLER_PAIR_LABEL_W: f32 = 48.0;
 /// A die's colour on its chip: the swatch's radius.
 pub const CODEX32_SWATCH: f32 = 7.0;
 /// A die's colour chip: Material's assist chip, 32 dp in a 48 dp row.

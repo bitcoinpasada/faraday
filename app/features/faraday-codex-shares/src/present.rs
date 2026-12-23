@@ -94,6 +94,25 @@ impl Worded for Refusal {
 
 impl Refused for Refusal {}
 
+/// The ask before the entries go (`main`'s `cancel_key_sheet`): the words Make a new wallet asks
+/// about the same key in.
+fn discard_question(state: &State, show: &Show<'_>) -> faraday_present::Question<Press> {
+    let s = show.strings();
+    faraday_present::Question {
+        head: Line::Fixed(s.flow_cancel_key_title),
+        lines: vec![Text::of(if state.cancels_to_wallet() {
+            s.flow_cancel_key_line
+        } else {
+            s.keygen_cancel_line
+        })],
+        answers: vec![
+            (s.flow_keep_going, Press::Keep),
+            (s.flow_cancel_key_discard, Press::Discard),
+        ],
+        close: Press::Keep,
+    }
+}
+
 impl Present for CodexShares {
     type Model<'s> = Model<'s>;
 
@@ -115,6 +134,9 @@ impl Present for CodexShares {
             blocks: Content(screen::blocks(make, note, taken)),
             tools: screen::tools(make),
             cell: crate::cell_view::dialog(make),
+            asking: state
+                .asking()
+                .then(|| discard_question(state, show).dialog(|p| p)),
             round: state.round(),
         }
     }

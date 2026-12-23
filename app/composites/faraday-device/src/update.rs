@@ -323,6 +323,8 @@ fn handle(state: &mut State, msg: Msg, cx: &Ctx<'_>) -> Effects<Msg, Out> {
                 K::PageLeft(_) => state.waiting.left_but_entry(state.keys.key_scans()),
                 _ => {}
             }
+            // A codex32 set made here takes no identifier the backup in progress places.
+            state.keys.plan_carries(state.wallets.plan_codex32());
             route::<Keys>(&mut state.keys, m, cx).lift(Msg::Keys, keys_out)
         }
         Msg::Wallets(m) => {
