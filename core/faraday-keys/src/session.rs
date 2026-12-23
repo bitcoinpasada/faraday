@@ -2048,6 +2048,21 @@ impl Keys {
         string: &faraday_bip::codex32::Codex32,
         more: &[Text],
     ) -> Option<bool> {
+        let facts = self.entries.get(i)?.info.codex32.as_ref();
+        self.codex32_of_seed_in(c, i, string, more, facts)
+    }
+
+    /// Costs what `codex32_of_seed` costs. As [`Keys::codex32_of_seed`], with `facts` as the set the
+    /// strings are to be of, whichever set key `i` knows: a string of another set is proved before
+    /// the one the key knows gives way to it.
+    pub(crate) fn codex32_of_seed_in(
+        &self,
+        c: &Compute,
+        i: usize,
+        string: &faraday_bip::codex32::Codex32,
+        more: &[Text],
+        facts: Option<&faraday_vault::codex32::SetFacts>,
+    ) -> Option<bool> {
         let e = self.entries.get(i)?;
         let need = usize::from(string.threshold());
         if need < 2 || string.is_secret() {
@@ -2056,7 +2071,6 @@ impl Keys {
         let typed = crate::texts::wiped(string.encode().as_str());
         // As in `keep_codex32_among`: a string at a destroyed index, of
         // another set or of another length decides nothing.
-        let facts = e.info.codex32.as_ref();
         let pool: Vec<&str> = more
             .iter()
             .filter(|t| facts.is_none_or(|f| of_set(f, &crate::texts::lower(t))))

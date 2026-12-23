@@ -594,7 +594,7 @@ impl crate::BackUp {
     }
 
     /// The places of the plan's map that keep `what`.
-    fn copy_places(&self, what: faraday_plan::What) -> Vec<usize> {
+    pub(crate) fn copy_places(&self, what: faraday_plan::What) -> Vec<usize> {
         self.mapped()
             .map(|m| {
                 m.map

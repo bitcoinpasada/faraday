@@ -14,6 +14,7 @@ mod codes_tests;
 #[cfg(test)]
 mod copies_tests;
 mod files_kept;
+mod flow_create;
 mod flow_unlock;
 mod gpg;
 #[cfg(test)]

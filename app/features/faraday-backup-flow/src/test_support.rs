@@ -153,9 +153,17 @@ pub struct WalletSaid {
     pub step: Step,
     /// The plan's answers, as text.
     pub answers: Text,
+    /// Each vault of the plan that is made or known, by its number, with its identifier.
+    pub vaults: Vec<(usize, [u8; 32])>,
+    /// The vaults the next step needs open.
+    pub needed: Vec<usize>,
+    /// The vaults of the plan to be made now, each by its **Make {vault}**.
+    pub to_make: Vec<usize>,
     /// The files each stick said to be written holds, by name and SHA-256; `None` for a stick
     /// still to write.
     pub sticks: Vec<Option<WroteFiles>>,
+    /// What tells each stick of `sticks` from the others, whatever its place among them.
+    pub targets: Vec<crate::Target>,
     /// The keys, by fingerprint, that wait for the last stick.
     pub held: Vec<Text>,
     /// What each vault was last sealed without is named on the card, by the plan's number.
@@ -166,6 +174,10 @@ pub struct WalletSaid {
     pub next: Option<usize>,
     /// What is amiss with the stick that is in.
     pub amiss: Option<Problem>,
+    /// The round's copy asks what the seeds' records keep.
+    pub asks: bool,
+    /// Why the round's copy stopped.
+    pub stopped: Option<faraday_kernel::vaults::CopyStop>,
 }
 
 /// What `state`'s wallet flow says; `None` with none in progress.
@@ -179,11 +191,22 @@ pub fn wallet_said(state: &crate::State, view: &View<'_>) -> Option<WalletSaid> 
     Some(WalletSaid {
         step: f.step,
         answers: w.answers.clone(),
+        vaults: {
+            let used = f.plan.used_vaults().into_iter();
+            used.filter_map(|v| Some((v, f.plan.vaults.get(v)?.salt?)))
+                .collect()
+        },
+        needed: f.needed_vaults(),
+        to_make: {
+            let used = f.plan.used_vaults().into_iter();
+            used.filter(|&v| f.can_create(v)).collect()
+        },
         sticks: f
             .slots
             .iter()
             .map(|s| s.written.as_ref().map(|w| w.files.clone()))
             .collect(),
+        targets: f.slots.iter().map(|s| s.target).collect(),
         held: w.held.clone(),
         lacks: w.lacks.iter().map(|l| l.0).collect(),
         why: (0..f.slots.len()).map(|s| f.sends(s, view).err()).collect(),
@@ -193,5 +216,10 @@ pub fn wallet_said(state: &crate::State, view: &View<'_>) -> Option<WalletSaid> 
             .reading
             .as_ref()
             .map_or_else(|| f.live.problem.clone(), |r| r.problem.clone()),
+        asks: !f.live.keeping.is_empty(),
+        stopped: match &f.live.make_why {
+            Some(crate::make::MakeWhy::Copy(why)) => Some((**why).clone()),
+            _ => None,
+        },
     })
 }

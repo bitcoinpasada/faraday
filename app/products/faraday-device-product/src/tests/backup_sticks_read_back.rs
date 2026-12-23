@@ -23,7 +23,7 @@ use super::backup_flow_way_in::{backup_flow_page, kept_by};
 use super::backup_vault_save::at_the_plan_from;
 use super::create_codex32::HAND_MADE;
 use super::electrum_words::SEGWIT;
-use super::{ORDINARY, Run, back_up, back_up_continue, create_flow, has};
+use super::{Contents, ORDINARY, Run, back_up, back_up_continue, contents, create_flow, has};
 use crate::Press;
 
 const WIDE: (u16, u16, u16) = (1366, 768, 96);
@@ -384,6 +384,87 @@ fn a_codex32_string_is_on_the_stick() {
     let stick = saved_and_written(&mut run);
     let string = format!("string {}", HAND_MADE[0]);
     assert!(stick.contains(&string), "{stick:?}");
+}
+
+/// The page of the one string that vault tab `from` keeps under Bitcoin keys, from the vaults.
+fn on_the_string(run: &mut Run, from: usize) {
+    run.touch(&Press::App(crate::AppPress::Open(super::Page::Vaults(
+        faraday_vaults::Page::Vaults,
+    ))));
+    run.rest();
+    // The list first, where no vault's page is shown: its rows follow the files' order.
+    let tab = contents(move |c| *c == Contents::Tab(from));
+    if !run.draws_where(&tab) {
+        let mut rows: Vec<Press> = Vec::new();
+        for hit in run.runtime.hits() {
+            let row = matches!(
+                hit.press,
+                Press::Vaults(faraday_vaults::Press::List(
+                    faraday_vault_list::Press::Open(_)
+                ))
+            );
+            if row && !rows.contains(&hit.press) {
+                rows.push(hit.press.clone());
+            }
+        }
+        run.touch(&rows[from]);
+        run.rest();
+    }
+    run.touch_where(&tab);
+    run.rest();
+    run.touch_where(contents(|c| *c == Contents::Kind(0)));
+    run.rest();
+    // Brought into view and pressed.
+    run.bring_where(contents(|c| matches!(c, Contents::Item(_))));
+    run.rest();
+}
+
+/// Presses of the string's page, one after another.
+fn on_its_page<const N: usize>(run: &mut Run, presses: [Contents; N]) {
+    for press in presses {
+        run.touch_where(contents(move |c| *c == press));
+        run.rest();
+    }
+}
+
+/// Invariant: A codex32 string the plan keeps in a vault, found in another open vault, is brought to it by Move to on the string's own page: the vault's item, which waited for it, is done again with nothing typed and no Save into.
+/// Regression: Save into asks for the string to be typed, so with its paper lost there would be no way on.
+/// Owner: app
+#[test]
+fn move_to_brings_the_plans_string_to_its_vault() {
+    let vault = |name, id| faraday_testkit::empty_vault(name, id).unwrap_or_default();
+    let vaults = vec![
+        ("home.kdbx", vault("Home", 0x31)),
+        ("second.kdbx", vault("Second", 0x42)),
+    ];
+    let given = super::with_vaults_given(vaults, WIDE, Some([7; 32]));
+    let mut run = string_a_for_the_vault(given);
+    open(&mut run, Item::Vault(0));
+    for _ in 0..3 {
+        forward(&mut run);
+    }
+    // Write to sticks, the last item, is open or can be opened once every item before it is done.
+    let all_done = |run: &Run| {
+        has(run, &own(BackUp::Open(Item::Sticks))) || run.shows_text(EN.backup_flow_lock_and_write)
+    };
+    assert!(all_done(&run), "{:?}", run.texts());
+    super::backup_vault_lacks::second_unlocked(&mut run);
+    // In the other vault alone: copied there, and deleted from the plan's.
+    on_the_string(&mut run, 0);
+    on_its_page(&mut run, [Contents::CopyTo, Contents::CopyPick(0)]);
+    on_the_string(&mut run, 0);
+    let delete = Press::Vaults(faraday_vaults::Press::Contents(Contents::HoldDelete));
+    run.hold(&delete);
+    run.rest();
+    super::backup_vault_lacks::back_at_back_up(&mut run);
+    assert!(!all_done(&run), "the vault waits: {:?}", run.texts());
+    on_the_string(&mut run, 1);
+    on_its_page(
+        &mut run,
+        [Contents::MoveTo, Contents::CopyPick(0), Contents::CopyGo],
+    );
+    super::backup_vault_lacks::back_at_back_up(&mut run);
+    assert!(all_done(&run), "it is there: {:?}", run.texts());
 }
 
 /// The single key of [`HAND_MADE`] at its checklist, the vault of `given` open, string A for the

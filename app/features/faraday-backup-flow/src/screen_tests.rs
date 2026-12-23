@@ -55,6 +55,20 @@ fn offers(f: &BackupFlow, view: &View<'_>) -> Vec<Offered<P>> {
     all
 }
 
+/// The names of the facts the open card of `f` draws.
+pub(crate) fn fact_labels(f: &BackupFlow) -> Vec<String> {
+    let view = TestView::device();
+    let mut out = Vec::new();
+    with_show(|show| {
+        for block in f.card(&view.ctx().view, show).0 {
+            if let Block::Fact { label, .. } = block {
+                out.push(label.as_str().to_string());
+            }
+        }
+    });
+    out
+}
+
 fn own_presses(f: &BackupFlow, view: &View<'_>) -> Vec<Press> {
     offers(f, view)
         .into_iter()

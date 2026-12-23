@@ -1351,40 +1351,68 @@ impl OpenVaults {
     }
 
     /// Costs what `Keys::codex32_of_seed` costs, and a parse of each
-    /// codex32 share record's string. Whether `string`, a share whose
-    /// header is that of key `i`'s codex32 set, is of key `i`'s seed
-    /// (`docs/CODEX32.md` §9.5), with the strings of its set this session
-    /// holds for the key and the open vaults keep: `None` where fewer than
-    /// `k` are here to rebuild it.
+    /// codex32 share record's string. Whether the first of `strings`, a
+    /// share whose header is that of `set`, whichever set key `i` knows, is of key
+    /// `i`'s seed (`docs/CODEX32.md` §9.5), with the others of them, the
+    /// strings of its set this session holds for the key and those the open
+    /// vaults keep: `None` where fewer than `k` are here to rebuild it.
     pub fn codex32_of_seed(
         &self,
         c: &Compute,
         keys: &Keys,
         i: usize,
-        string: &faraday_bip::codex32::Codex32,
+        strings: &[faraday_bip::codex32::Codex32],
+        set: &faraday_vault::codex32::SetFacts,
     ) -> Option<bool> {
-        let more = self.codex32_of_key(keys, i, string)?;
-        keys.codex32_of_seed(c, i, string, &more)
+        let (string, more) = self.codex32_beside(keys, i, strings)?;
+        keys.codex32_of_seed_in(c, i, string, &more, Some(set))
     }
 
     /// Costs what `Keys::keep_codex32` costs, and a parse of each codex32
-    /// share record's string. Keeps `string`, a share whose header is
-    /// that of key `i`'s codex32 set, with key `i` where it is proved of
-    /// the key's seed from the strings this session holds for the key
-    /// and the open vaults keep (`docs/CODEX32.md` §9.5); a string not
-    /// proved is not kept. Whether it was kept.
+    /// share record's string. Keeps `strings`, shares whose header is
+    /// that of key `i`'s codex32 set, with key `i` where they are proved of
+    /// the key's seed from one another, the strings this session holds for
+    /// the key and those the open vaults keep (`docs/CODEX32.md` §9.5); a
+    /// string not proved is not kept. Whether the first was kept.
     pub fn keep_codex32(
         &self,
         c: &Compute,
         keys: &mut Keys,
         i: usize,
-        string: &faraday_bip::codex32::Codex32,
+        strings: &[faraday_bip::codex32::Codex32],
     ) -> bool {
-        let Some(more) = self.codex32_of_key(keys, i, string) else {
+        let Some((first, more)) = self.codex32_beside(keys, i, strings) else {
             return false;
         };
-        let text = crate::texts::wiped(string.encode().as_str());
-        keys.keep_codex32_among(c, i, &[text.as_str()], &more) > 0
+        let texts: Vec<Text> = strings
+            .iter()
+            .map(|s| crate::texts::wiped(s.encode().as_str()))
+            .collect();
+        let texts: Vec<&str> = texts.iter().map(|t| t.as_str()).collect();
+        keys.keep_codex32_among(c, i, &texts, &more);
+        keys.holds_codex32(i, first.share_index())
+    }
+
+    /// Costs what `codex32_of_key` costs. The first of `strings`, and what
+    /// may prove it of key `i`: the others of them and the open vaults'
+    /// strings of its set. `None` for no string or no such key.
+    fn codex32_beside<'s>(
+        &self,
+        keys: &Keys,
+        i: usize,
+        strings: &'s [faraday_bip::codex32::Codex32],
+    ) -> Option<(&'s faraday_bip::codex32::Codex32, Vec<Text>)> {
+        let (first, others) = strings.split_first()?;
+        // The strings given before the vaults', so that what proves the first is tried in one order
+        // where it is asked about and where it is kept.
+        let others = others
+            .iter()
+            .filter(|s| s.share_index() != first.share_index());
+        let mut more: Vec<Text> = others
+            .map(|s| crate::texts::wiped(s.encode().as_str()))
+            .collect();
+        more.extend(self.codex32_of_key(keys, i, first)?);
+        Some((first, more))
     }
 
     /// Costs a parse of each codex32 share record's string. The open vaults'

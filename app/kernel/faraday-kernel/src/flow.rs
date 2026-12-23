@@ -26,6 +26,11 @@ pub trait StepFlow: AtLock + Sized + 'static {
     /// Whether the flow holds wide content. `Column` is right for every flow that names no wide
     /// step; a flow cannot name one without declaring `Wide`.
     const REACH: Reach<Self::Step> = Reach::Column;
+    /// The same for this one flow, where a type makes several kinds of flow and only one holds
+    /// wide content (a wallet's backup, whose plan is the board).
+    fn reach(&self) -> Reach<Self::Step> {
+        Self::REACH
+    }
     /// Who moves between the steps. `Navigation::Own` (the default): the flow writes `back` and
     /// `open` itself. `Navigation::Runner(go)`: the runner keeps which steps are done, Back goes to
     /// the step before, a row of Your choices opens only a step done or the first not done, and a

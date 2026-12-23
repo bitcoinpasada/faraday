@@ -5430,12 +5430,17 @@ fn no_passphrase_key_and_no_kept_check_joins_after_the_self_test_fails() {
 
 /// A codex32 set of `seed`, split 2 of 3: its strings.
 fn codex_set(seed: &[u8], random: u8) -> Vec<String> {
+    named_set(seed, random, 7)
+}
+
+/// [`codex_set`], its identifier made of the byte `name`.
+fn named_set(seed: &[u8], random: u8, name: u8) -> Vec<String> {
     let c = faraday_app_test::test_compute();
     let mut owner = faraday_keys::Keys::on(faraday_bip::keys::Network::Mainnet, true);
     owner.add_seed(c, seed, "").expect("a key");
     let need = faraday_bip::codex32::symbols_for(seed.len());
     let mut bytes = vec![random; need + 4];
-    bytes[need..].fill(7);
+    bytes[need..].fill(name);
     owner
         .codex32_shares(0, 2, 3, &bytes, faraday_keys::Reveal::PaperForm)
         .expect("shares")
