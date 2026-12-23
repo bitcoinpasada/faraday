@@ -69,6 +69,9 @@ pub struct State {
     /// The Lightning node read out: its id only, never a value.
     #[lock(session)]
     pub(crate) node: crate::node::Nodes,
+    /// The open vaults whose marks "made on an online computer" are noted on the keys.
+    #[lock(public)]
+    pub(crate) online_read: Vec<faraday_keys::vault::VaultId>,
     /// The vault key loads out: ids and fingerprints, never a secret.
     #[lock(session)]
     pub(crate) vault_keys: crate::vault_key::VaultKeys,
@@ -90,6 +93,7 @@ impl State {
             compare_job: None,
             aezeed: crate::aezeed::Aezeeds::default(),
             node: crate::node::Nodes::default(),
+            online_read: Vec::new(),
             vault_keys: crate::vault_key::VaultKeys::default(),
         }
     }
@@ -191,8 +195,20 @@ impl session::Read for State {
         self.store.view(id)
     }
 
+    fn hold_is_stored(&self, id: KeyId) -> bool {
+        self.store.hold_is_stored(id)
+    }
+
+    fn hold_of(&self, key: faraday_keys::KeyId) -> session::HoldOf {
+        self.store.hold_of(key)
+    }
+
     fn key_ids(&self) -> Vec<KeyId> {
         self.store.infos().map(|(id, _)| id).collect()
+    }
+
+    fn key_mark(&self, fp: faraday_bip::keys::Fingerprint) -> Option<session::Mark> {
+        self.store.mark_of(fp)
     }
 
     fn published_pending(&self) -> Option<KeyId> {

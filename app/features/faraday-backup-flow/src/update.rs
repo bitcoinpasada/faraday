@@ -1,6 +1,6 @@
 use faraday_kernel::{
-    AtLock, Back, CancelOffer, Carried, Ctx, Ending, FactsChanged, FlowFx, Loss, Losses, Notice,
-    Onward, Public, Reach, StepFlow, Steps, View, Width,
+    AtLock, Back, CancelOffer, Carried, Ctx, Ending, FactsChanged, FlowFx, FlowMsg, Loss, Losses,
+    Notice, Onward, Public, Reach, StepFlow, Steps, View, Width,
 };
 
 use faraday_kernel::shared::Changed;
@@ -16,7 +16,7 @@ use crate::round_copy::FromCopy;
 use crate::sealings::SealedFile;
 use crate::{BackupFlow, Out, Own, Said, Stays, Step};
 
-/// What Cancel in a backup loses.
+/// What a change of mode loses in a backup.
 const KEY_NOT_WRITTEN: Loss = Loss::new("backup.key", |s| s.flow_loss_backup_key);
 
 /// Why a step or a message is refused.
@@ -222,10 +222,12 @@ impl StepFlow for BackupFlow {
         self.made || self.step != Step::Where || self.slots.iter().any(|s| s.bound.is_some())
     }
 
-    /// A key made and not yet written has no other copy: the Cancel asks first.
+    /// None once the key is made: such a flow ends only by finishing, so a Cancel never leaves a
+    /// key held that no backup is to release, nor one its vaults say is backed up and no stick has
+    /// (`main`'s `cancel_offered`; `docs/FLOWS.md`, "Cancel").
     fn cancel(&self) -> CancelOffer {
-        if self.waiting() {
-            CancelOffer::Ask(KEY_NOT_WRITTEN)
+        if self.made {
+            CancelOffer::NotOffered
         } else {
             CancelOffer::Now
         }
@@ -340,10 +342,18 @@ impl StepFlow for BackupFlow {
                 self.step = self.next_after(Step::Sticks);
                 self.live.enter();
                 self.open_card(self.step);
-                Ok(fx)
+                // Sent as the press is, so that it waits for the stick as the press does.
+                Ok(match self.first_to_make(&cx.view) {
+                    Some(v) => fx.then(FlowMsg::Own(Own::Create(v))),
+                    None => fx,
+                })
             }
             // **Lock and write**: the lock is asked of the session; the step does not change
-            // here, the carry moves it on to Write (`reset_for_lock`).
+            // here, the carry moves it on to Write (`reset_for_lock`). A wallet's holds are this
+            // flow's first, in the vault a round added too.
+            Step::Lock if self.step == Step::Lock && self.kind.is_wallet() => {
+                Ok(self.holds_to_flow(cx))
+            }
             Step::Lock if self.step == Step::Lock => Ok(fx.out(Out::LockAndWrite)),
             Step::Lock => Err(Refusal::Waiting),
             Step::Done => Ok(fx.out(Ending::Finished.into())),
@@ -414,9 +424,10 @@ impl StepFlow for BackupFlow {
     }
 
     fn own(&mut self, m: Own, cx: &Ctx<'_>) -> FlowFx<BackupFlow> {
+        let done = self.all_done();
         let fx = self.take(m, cx);
         self.board_follow(cx);
-        fx
+        fx.and(self.release_done(&done, cx))
     }
 
     /// A page left keeps the flow and what was typed until a lock (A13); a lock no longer opens
@@ -537,9 +548,17 @@ impl BackupFlow {
                 return fx;
             }
             return if self.take_wallet(*handed, cx.compute) {
-                fx.out(Out::LockAndWrite)
+                self.holds_to_flow(cx)
             } else {
                 fx.note(Said::PastLock)
+            };
+        }
+        // The holds are this flow's and the open vaults say so: they may be sealed.
+        if matches!(m, Own::HoldsTaken) {
+            return if self.made && self.step == Step::Lock {
+                fx.out(Out::LockAndWrite)
+            } else {
+                fx
             };
         }
         if matches!(m, Own::FromCopy) {
@@ -616,6 +635,19 @@ impl BackupFlow {
         if let Own::Resume(kind, id) = &m {
             if self.live.writing.is_none() && !self.resume(*kind, id) {
                 return fx;
+            }
+            return fx.out(Out::Open);
+        }
+        if let Own::ResumeHeld(fingerprint) = &m {
+            if self.live.writing.is_none() && !self.resume_held(*fingerprint) {
+                return fx;
+            }
+            return fx.out(Out::Open);
+        }
+        if let Own::ShowLeft(wallet) = m {
+            // A write under way stays on show.
+            if self.live.writing.is_none() {
+                self.show_left(wallet);
             }
             return fx.out(Out::Open);
         }
@@ -702,6 +734,15 @@ impl BackupFlow {
                     _ => fx,
                 };
             }
+            Own::UnlockDone(v) => {
+                let file = self
+                    .done_file(v, &cx.view)
+                    .filter(|_| self.shown() == Step::Done);
+                return match (file, self.key_mark()) {
+                    (Some((file, name)), Some(key)) => fx.out(Out::KeyPage(file, name, key)),
+                    _ => fx,
+                };
+            }
             Own::PaperkeyScanned(text) => {
                 self.paperkey_scanned(&text, &cx.view);
                 Ok(Dropped::default())
@@ -709,6 +750,8 @@ impl BackupFlow {
             // Taken above.
             Own::Begin(_)
             | Own::Resume(..)
+            | Own::ResumeHeld(_)
+            | Own::ShowLeft(_)
             | Own::Wallet(_)
             | Own::Plan { .. }
             | Own::BackUpBegun { .. }
@@ -726,6 +769,7 @@ impl BackupFlow {
             | Own::BackChecked { .. }
             | Own::SaveBeside
             | Own::Released
+            | Own::HoldsTaken
             | Own::LetGo => Ok(Dropped::default()),
             Own::Vaults(more) => self.layout_edit(|pl, r| crate::layout::vaults(pl, r, more)),
             Own::Sticks(more) => self.layout_edit(|pl, r| crate::layout::sticks(pl, r, more)),
@@ -790,7 +834,7 @@ impl BackupFlow {
             Own::Key(key) => return self.pass_key(key, cx),
             // Each answers with the next ask of the key's making, where there is one.
             Own::EntryKey(key) => return self.entry_key(key, cx),
-            Own::Drew(ticket, drew) => return self.drew(ticket, drew),
+            Own::Drew(ticket, drew) => return self.drew(ticket, drew, &cx.view),
             Own::Made(ticket, made) => return self.made_key(ticket, *made),
             Own::Put(ticket, put) => return self.put_answered(ticket, put, &cx.view),
             Own::Keep(press) => return self.keep_press(press, cx),
@@ -861,12 +905,15 @@ fn gated(m: &Own) -> Gated {
         | Own::UseAnother
         | Own::Begin(_)
         | Own::Resume(..)
+        | Own::ResumeHeld(_)
+        | Own::ShowLeft(_)
         | Own::Restore(_)
         | Own::RestoreRead(..)
         | Own::Line(_)
         | Own::ScanPaperkey
         | Own::PaperkeyScanned(_)
         | Own::ShowVault(_)
+        | Own::UnlockDone(_)
         | Own::Wallet(_)
         | Own::Plan { .. }
         | Own::BackUpBegun { .. }
@@ -883,6 +930,7 @@ fn gated(m: &Own) -> Gated {
         | Own::SaveBeside
         | Own::UseBoot(_)
         | Own::Released
+        | Own::HoldsTaken
         | Own::LetGo
         | Own::Pass(_)
         | Own::Key(_)

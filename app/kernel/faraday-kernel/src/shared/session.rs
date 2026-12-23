@@ -27,6 +27,17 @@ pub trait Read {
     fn keys(&self) -> &Keys;
     /// Fingerprint, name, held, sample, made online.
     fn key(&self, id: KeyId) -> Option<KeyView<'_>>;
+    /// Whether key `id` is held for its backup and a copy of it in a vault should say so: not
+    /// while a wallet's backup flow keeps the hold until its sticks are written, as the vaults
+    /// that backup seals are its copy.
+    fn hold_is_stored(&self, id: KeyId) -> bool {
+        self.key(id).is_some_and(|k| k.held)
+    }
+    /// What the session knows of the backup of the key with this identity, whether the key is here
+    /// or not.
+    fn hold_of(&self, _key: faraday_keys::KeyId) -> HoldOf {
+        HoldOf::default()
+    }
     /// The handles of the keys held, in the order they came: handles only, so a part can pick a
     /// loaded key and name it in a change.
     fn key_ids(&self) -> Vec<KeyId> {
@@ -114,8 +125,35 @@ pub trait Read {
     fn own_counts(&self) -> OwnCounts {
         OwnCounts::default()
     }
+    /// What the key of `fp` carries where a codex32 string it was loaded from went in by a
+    /// correction (`docs/CODEX32.md` §8.4), for as long as the session lasts.
+    fn key_mark(&self, _fp: Fingerprint) -> Option<Mark> {
+        None
+    }
     /// Counts every change to what the session holds; a memo's key (04, V13).
     fn edits(&self) -> Edits;
+}
+
+/// What the session knows of a key's backup, by the key's identity.
+#[derive(Public, Copy, Default, PartialEq, Eq)]
+pub struct HoldOf {
+    /// Made here and waiting for its backup, no backup flow keeping the hold.
+    pub made_here: bool,
+    /// A copy of it was written since the app started, and neither the session nor a flow holds it.
+    pub copied: bool,
+}
+
+/// What a codex32 string, or the key it made, carries once it went in by a correction
+/// (`docs/CODEX32.md` §8.4). It never goes: a fingerprint matched later beside it does not remove
+/// it. The stronger is the greater.
+#[derive(Public, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub enum Mark {
+    /// The paper was right, the typing wrong: the changed boxes were typed again from the paper
+    /// and matched ("Share entry corrected").
+    Corrected,
+    /// The paper itself was repaired, or its unreadable boxes filled from the checksum: nothing
+    /// read them ("Share repairs unchecked").
+    Repaired,
 }
 
 /// What the session shows of a key: public data only.
@@ -132,7 +170,8 @@ pub struct KeyView<'a> {
     pub made_online: bool,
 }
 
-/// The marks of a session key's vault key record: its backup is pending while the key is held, and
+/// The marks of a session key's vault key record: its backup is pending while the hold is one a
+/// copy says ([`Read::hold_is_stored`]), and
 /// it was written on an online computer when the key was made online or the app runs online
 /// (`main`'s `written_online`). Every way a session key is saved into a vault marks it so.
 #[must_use]
@@ -914,6 +953,9 @@ pub enum Changed {
     Held(KeyId),
     /// A held key was released.
     HeldReleased(KeyId),
+    /// A held key's hold is a backup flow's from now, or its copy is written and the flow locks
+    /// again: the copies in the vaults do not say it waits.
+    HeldByFlow(KeyId),
     /// The network changed.
     Network(Network),
 }
@@ -959,6 +1001,29 @@ pub enum KeyInput {
     /// The key of a codex32 set made here, taken from its finished work set: a wiping type,
     /// moved in.
     Codex32(faraday_keys::CodexKey),
+    /// Such a key, of codex32 strings one of which went in by a correction: what the key carries
+    /// from then on, taken in with it so that it is never in the session without it.
+    Corrected(Box<KeyInput>, Mark),
+}
+
+impl KeyInput {
+    /// What the key carries where a string of it was corrected.
+    #[must_use]
+    pub fn mark(&self) -> Option<Mark> {
+        match self {
+            KeyInput::Corrected(_, mark) => Some(*mark),
+            _ => None,
+        }
+    }
+
+    /// The key with what its strings carry, if anything.
+    #[must_use]
+    pub fn marked(self, mark: Option<Mark>) -> KeyInput {
+        match mark {
+            Some(mark) => KeyInput::Corrected(Box::new(self), mark),
+            None => self,
+        }
+    }
 }
 
 /// Why a `Draw` gives no bytes.
@@ -1123,7 +1188,12 @@ pub struct AddChild {
 /// Keep this key for a check: the check a flow's store gave up, moved in whole (the key and what
 /// it was read from; never `Clone`, not `Debug`, wiped as it drops). `main`'s `Keys::check_keep`
 /// and `check_keep_codex32`.
-pub struct KeepCheck(pub faraday_keys::TakenCheck);
+pub struct KeepCheck {
+    /// The check taken of the key.
+    pub taken: faraday_keys::TakenCheck,
+    /// What the key carries where a string of it came by a correction (`docs/CODEX32.md` §8.4).
+    pub mark: Option<Mark>,
+}
 
 /// `KeepCheck`'s refusal: `main`'s refusal, and the check moved back whole where it was not kept,
 /// for the flow to hold again. A session that is moving (the lock that follows wipes all) and a
@@ -2001,8 +2071,20 @@ pub struct MarkWritten {
 /// A key and its copy written.
 pub struct Hold(pub KeyId);
 
-/// Releases a held key.
+/// Releases a held key: a copy of it is written. The key of its words alone, which that copy
+/// covers, is released with it; another passphrase of them is not.
 pub struct Release(pub KeyId);
+
+/// The holds of these keys are a wallet's backup flow's until it releases them: the vaults it
+/// seals from here say the backup is done, and the keys sign nothing until the last stick is
+/// written. One of them whose copy is written already is held no more by it, and the open vaults
+/// say its backup is done too.
+pub struct HoldToFlow(pub Vec<KeyId>);
+
+/// Every stick of a wallet's backup is written: the holds a backup flow keeps ([`HoldToFlow`]) of
+/// the keys with these fingerprints end though the keys are not in the session, so that each signs
+/// when it is typed in again. A key's own hold, one no flow keeps, stays.
+pub struct ReleaseAway(pub Vec<Fingerprint>);
 
 /// Read an LND aezeed as Convert's source: the 24 words as typed (separated by spaces) and the
 /// aezeed's passphrase, both moved in and wiped as the job ends. The owner reads the words, runs
@@ -2329,6 +2411,10 @@ pub enum Change {
     Hold(Hold),
     /// Releases a key.
     Release(Release),
+    /// Moves the holds of keys to a backup flow.
+    HoldToFlow(HoldToFlow),
+    /// Releases keys a backup flow kept that are not here.
+    ReleaseAway(ReleaseAway),
     /// Decrypts an aezeed from its words and passphrase.
     ReadAezeed(ReadAezeed),
     /// Stops reading the aezeed.
@@ -2451,6 +2537,10 @@ pub enum Done {
     Hold(()),
     /// The key was released.
     Release(()),
+    /// The holds are the flow's.
+    HoldToFlow(()),
+    /// The holds the flow kept are ended.
+    ReleaseAway(()),
     /// The fingerprint of the aezeed's key, or why not.
     ReadAezeed(Result<Fingerprint, AezeedRefusal>),
     /// The aezeed read stopped.
@@ -2525,6 +2615,8 @@ change!(Session, ToFiles => Result<(), Refusal>, Err(Refusal::Unfinished));
 change!(Session, MarkWritten => Result<(), Refusal>, Err(Refusal::Unfinished));
 change!(Session, Hold => (), ());
 change!(Session, Release => (), ());
+change!(Session, HoldToFlow => (), ());
+change!(Session, ReleaseAway => (), ());
 change!(Session, ReadAezeed => Result<Fingerprint, AezeedRefusal>, Err(AezeedRefusal::Stopped));
 change!(Session, StopAezeed => (), ());
 change!(Session, ForgetAezeed => (), ());

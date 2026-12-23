@@ -25,6 +25,9 @@ pub(crate) enum Reopens {
     Shares,
     /// Make codex32 shares, from its own tile.
     Codex32,
+    /// Make codex32 shares on the strings Add a key holds: what they make, and the strings in all
+    /// chosen before.
+    Given(faraday_add_key::More, u8),
 }
 
 /// The area's state.

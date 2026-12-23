@@ -7448,8 +7448,10 @@ row = "codex32"
 standards = ["BIP 93"]
 screens = [
   "faraday-keygen",
+  "faraday-add-key",
   "faraday-backup",
   "faraday-codex-shares",
+  "faraday-seed-checks",
   "faraday-session",
 ]
 functions = [
@@ -7535,7 +7537,7 @@ name = "Correct a codex32 string"
 action = "Proposes the one correction a codex32 checksum justifies for a damaged string, within BIP 93's bound."
 row = "codex32"
 standards = ["BIP 93"]
-screens = ["faraday-add-key", "faraday-backups-list"]
+screens = ["faraday-add-key", "faraday-backups-list", "faraday-seed-checks"]
 functions = ["core/faraday-bip/src/codex32/correct.rs::correct"]
 code = ["core/faraday-bip/src/codex32/correct.rs::correct"]
 
@@ -8321,6 +8323,7 @@ screens = [
   "faraday-backup-flow",
   "faraday-session",
   "faraday-vault-seal",
+  "faraday-vaults",
 ]
 functions = [
   "core/faraday-vault/src/file.rs::open",
@@ -8806,6 +8809,7 @@ screens = [
   "faraday-vault-unlock",
   "faraday-vault-contents",
   "faraday-vault-seal",
+  "faraday-vaults",
 ]
 functions = [
   "core/faraday-keys/src/vault/edits.rs::OpenVaults::insert",

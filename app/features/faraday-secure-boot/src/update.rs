@@ -1,3 +1,4 @@
+use faraday_kernel::medium::stick_in_the_way;
 use faraday_kernel::session::{self, Admit, Draw, FileKind, PublicFile, PutOutbox, TakeFile};
 use faraday_kernel::shared::Changed;
 use faraday_kernel::{Carried, Ctx, Effects, Feature, FileId, Job, Notice, Public, View, vaults};
@@ -116,6 +117,7 @@ impl Feature for SecureBoot {
                     | session::Changed::Held(_)
                     | session::Changed::Renamed
                     | session::Changed::HeldReleased(_)
+                    | session::Changed::HeldByFlow(_)
                     | session::Changed::Network(_),
                 )
                 | Changed::Settings(_),
@@ -393,6 +395,10 @@ fn drew_for(
     cx: &Ctx<'_>,
 ) -> Fx {
     if let Some(Making::Draw { by, owner, now }) = state.take_make(ticket) {
+        // A stick put in since the press makes no keys (`main`'s `flow_make_work`).
+        if stick_in_the_way(cx.view.facts).is_some() {
+            return Effects::none().out(Out::Made(by, Box::new(Err(MakeRefusal::PullFirst))));
+        }
         let Ok(drawn) = drew else {
             return Effects::none().out(Out::Made(by, Box::new(Err(MakeRefusal::NoRandomness))));
         };

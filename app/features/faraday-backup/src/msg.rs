@@ -301,6 +301,10 @@ pub enum QuickPress {
     Receive,
     /// The end card's **Show wallet QR**: the wallet's code.
     WalletQr,
+    /// The end card's **Lock**: it asks first, as the bar's does.
+    Lock,
+    /// The end card's **Power off**, **Quit** in the online app: the Power sheet.
+    PowerOff,
 }
 
 /// What the open Krux code item takes (`crate::kef`).
@@ -399,6 +403,10 @@ pub enum Out {
     /// Add a passphrase to this key: Create opens on its Keys card with the key in its slot and
     /// the passphrase's fields open.
     AddPassphrase(faraday_bip::keys::Fingerprint),
+    /// The quick paper backup's end card asks the lock.
+    LockAsk,
+    /// The quick paper backup's end card asks for the Power sheet.
+    PowerOff,
     /// Show a public value as a code: the wallet's descriptor, on its code sheet.
     Code(faraday_kernel::CodeOf, faraday_text::Text),
     /// The sheets' or the public files' **Make it** and **Make them**: Public files makes the

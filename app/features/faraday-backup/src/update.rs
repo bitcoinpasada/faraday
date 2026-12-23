@@ -482,6 +482,7 @@ impl StepFlow for BackUp {
                     FlowFx::<BackUp>::none()
                 }
                 session::Changed::Held(_)
+                | session::Changed::HeldByFlow(_)
                 | session::Changed::WalletCame(_)
                 | session::Changed::WalletGone(_)
                 | session::Changed::Network(_) => FlowFx::<BackUp>::none(),
@@ -610,6 +611,9 @@ impl StepFlow for BackUp {
 impl BackUp {
     fn own_step(&mut self, m: Own, cx: &Ctx<'_>) -> FlowFx<BackUp> {
         match m {
+            // Made the board's by Make a backup plan: the board or the checklist opens again as it
+            // was left (`docs/BACKUP-FLOW.md` §19.3).
+            Own::Begin { wallet, from } if self.boarded() => self.reopen_or_begin(wallet, from, cx),
             Own::Begin { wallet, from } => self.begin_told(wallet, from, cx),
             Own::BeginKey { wallet, key } => self.begin_key(wallet, key, cx),
             Own::Finish { wallet } => self.reopen_or_begin(wallet, crate::From::Wallet, cx),

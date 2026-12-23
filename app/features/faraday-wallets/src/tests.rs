@@ -15,6 +15,7 @@ use faraday_organisms::chart::{ChartModel, NodeModel, WalletCardModel};
 use faraday_organisms::content::{Block, Organism};
 use faraday_plan::{At, KeyForm, Medium, Piece, What, Writing};
 use faraday_port::event::{Key, KeyBy, Typed};
+use faraday_strings::EN;
 use faraday_templates::menu_page::Body;
 use faraday_testkit::{TestWallet, kits, savings, test_seeds};
 use faraday_text::Text;
@@ -1203,6 +1204,37 @@ fn the_card_offers_what_the_wallets_keys_here_can_do() {
     }
 }
 
+/// Invariant: A key held here that a corrected codex32 string made says so on its wallet's chart, a repaired one that nothing checked the repairs, and a key not held says neither.
+/// Regression: The chart compared fingerprints beside a key made of an unchecked string with nothing said of it.
+/// Owner: app
+#[test]
+fn the_chart_says_what_a_corrected_string_left_the_key() {
+    use faraday_strings::EN;
+    let lines = |view: &TestView| -> Vec<Vec<String>> {
+        let cx = view.ctx();
+        on_the_card(&came(&cx), &cx, |_, chart, _| {
+            let nodes = chart.rows.iter().flatten();
+            nodes
+                .map(|n| n.lines.iter().map(|l| l.text.as_str().to_owned()).collect())
+                .collect()
+        })
+    };
+    let held = |view: &TestView, words: &str| {
+        let all = lines(view);
+        all.iter().filter(|n| n.iter().any(|l| l == words)).count()
+    };
+    let (typed, repaired) = (
+        EN.codex32_correct_entry_corrected,
+        EN.codex32_correct_repairs_unchecked,
+    );
+    let one = savings_with(&[0]);
+    assert_eq!((held(&one, typed), held(&one, repaired)), (0, 0));
+    let one = one.with_key_mark(session::Mark::Corrected);
+    assert_eq!((held(&one, typed), held(&one, repaired)), (1, 0));
+    let one = one.with_key_mark(session::Mark::Repaired);
+    assert_eq!((held(&one, typed), held(&one, repaired)), (0, 1));
+}
+
 /// A silent payments wallet of the key `fp`: its points are the generator and its double, public
 /// keys and no key's own.
 fn silent_wallet(fp: Fingerprint) -> faraday_bip::silent_wallet::SilentWallet {
@@ -1398,5 +1430,47 @@ fn i_moved_every_coin_needs_a_plan_and_a_checked_clock() {
             _ => panic!("one note at most"),
         };
         assert_eq!(noted, date);
+    }
+}
+
+/// Invariant: A wallet whose backup was left part way offers Continue the backup, whose press asks for that backup as it was left; any other wallet offers Back up.
+/// Regression: The card read Back up over a backup under way, and its press began another in its place.
+/// Owner: app
+#[test]
+fn a_backup_left_part_way_is_continued_from_the_card() {
+    let view = savings_with(&[0]);
+    let part_way = savings_with(&[0]).with_backups(|b| b.add_part_way(id()));
+    for (view, label, left) in [
+        (view, EN.wallets_back_up, false),
+        (part_way, EN.backup_flow_continue, true),
+    ] {
+        let cx = view.ctx();
+        let mut state = came(&cx);
+        let said = on_the_card(&state, &cx, |card, _, _| {
+            let (_, offers) = card.offers.as_ref().expect("What you can do");
+            offers
+                .iter()
+                .find(|o| {
+                    matches!(
+                        o.press,
+                        Press::Act {
+                            act: Act::BackUp,
+                            ..
+                        }
+                    )
+                })
+                .is_some_and(|o| o.label.as_str() == label)
+        });
+        assert!(said, "{label}");
+        let back_up = Press::Act {
+            wallet: id(),
+            act: Act::BackUp,
+        };
+        let outs = press(&mut state, &cx, back_up).outs;
+        match outs.as_slice() {
+            [Out::FinishBackup(w)] if left => assert!(*w == id()),
+            [Out::BackUp(w)] if !left => assert!(*w == id()),
+            _ => panic!("{label}: another out"),
+        }
     }
 }

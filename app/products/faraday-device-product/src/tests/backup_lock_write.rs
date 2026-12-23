@@ -24,7 +24,7 @@ fn own(p: BackUp) -> Press {
     back_up(FlowPress::Own(p))
 }
 
-fn forward(run: &mut Run) {
+pub(super) fn forward(run: &mut Run) {
     let forward = back_up_continue();
     run.scroll_to(&forward);
     run.touch(&forward);
@@ -40,7 +40,14 @@ pub(super) fn at_write_to_sticks() -> Run {
 
 /// [`at_write_to_sticks`], saved into the vault file `vault`.
 pub(super) fn at_write_to_sticks_with(vault: Vec<u8>) -> Run {
-    let mut run = at_save_into(vec![("test.kdbx", vault)], Ready::PaperAndVault);
+    write_to_sticks_from(at_save_into(
+        vec![("test.kdbx", vault)],
+        Ready::PaperAndVault,
+    ))
+}
+
+/// From the vault item's Save into to Write to sticks open, every item before it done.
+pub(super) fn write_to_sticks_from(mut run: Run) -> Run {
     // Save into; on to the envelopes; the envelopes ready.
     for _ in 0..3 {
         forward(&mut run);
@@ -62,11 +69,12 @@ pub(super) fn open(run: &mut Run, item: Item) {
 /// Back up's checklist for the ready plan `ready`, the first of the vault files `vaults` open, on
 /// the first vault's Save into: the templates printed and the words typed back.
 pub(super) fn at_save_into(vaults: Vec<(&str, Vec<u8>)>, ready: Ready) -> Run {
-    let mut run = at_the_plan_from(super::with_vaults_given(
-        vaults,
-        (1366, 768, 96),
-        Some([7; 32]),
-    ));
+    let run = super::with_vaults_given(vaults, (1366, 768, 96), Some([7; 32]));
+    save_into_from(at_the_plan_from(run), ORDINARY, ready)
+}
+
+/// [`at_save_into`] from Back up's plan on `run`, for the key of `words`.
+pub(super) fn save_into_from(mut run: Run, words: &str, ready: Ready) -> Run {
     run.watch_text();
     let plan = own(BackUp::Board(Box::new(BoardPress::Plan(ready))));
     run.scroll_to(&plan);
@@ -87,7 +95,7 @@ pub(super) fn at_save_into(vaults: Vec<(&str, Vec<u8>)>, ready: Ready) -> Run {
     run.rest();
     forward(&mut run);
     forward(&mut run);
-    run.typed(ORDINARY);
+    run.typed(words);
     run.input(Input::Key(Key::Enter));
     run.rest();
     forward(&mut run);
@@ -179,4 +187,42 @@ fn after_the_lock_homes_row_says_whose_backup_is_left() {
     next.touch_where(resume);
     next.rest();
     assert_eq!(next.page(), backup_flow_page(), "{:?}", next.texts());
+}
+
+/// Invariant: With a wallet's backup and Secure Boot keys' backup both left part way, each row on Home opens its own backup, whichever was open last.
+/// Regression: Both rows opened the backup shown last, so the wallet's row opened the Secure Boot keys' and the other way round.
+/// Owner: app
+#[test]
+fn each_backup_left_is_opened_by_its_own_row() {
+    use faraday_kernel::session::Going;
+    let mut run = at_write_to_sticks();
+    forward(&mut run);
+    let mut next = after_the_lock(&run);
+    // Secure Boot keys' backup begun beside it: its first card done.
+    super::backup_flow_way_in::press_the_tile(&mut next);
+    super::backup_flow_make::forward(&mut next);
+    let wallets = EN.sidebar_flow_backup_wallet.replace("{}", "");
+    let keys = EN.backup_flow_kind_sb;
+    for (going, its) in [
+        (Going::Create, wallets.as_str()),
+        (Going::Keys, keys),
+        (Going::Create, wallets.as_str()),
+    ] {
+        let home = faraday_device::Page::Home;
+        next.touch(&Press::App(AppPress::Open(Page::Device(home))));
+        next.rest();
+        let resume = |p: &Press| {
+            super::session_press(p) == Some(&faraday_present::SessionPress::Resume(going))
+        };
+        next.scroll_where(resume);
+        next.touch_where(resume);
+        next.rest();
+        assert_eq!(next.page(), backup_flow_page(), "{:?}", next.texts());
+        let headed = |t: &String| t.starts_with(its) && t.contains("Step");
+        assert!(
+            next.texts().iter().any(headed),
+            "{going:?}: {:?}",
+            next.texts()
+        );
+    }
 }

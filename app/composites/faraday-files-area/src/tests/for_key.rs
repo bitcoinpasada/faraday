@@ -27,7 +27,7 @@ fn shares(of: &[&str]) -> KeyInput {
     KeyInput::Shares(of.iter().map(|s| SecretText::of(s)).collect())
 }
 
-/// Invariant: Whatever kind of key a stick's files make (words, an extended private key, a hex seed, SLIP-39 shares, codex32 strings), it is taken for a slot only as that slot's key, and a codex32 set short of its count is taken for none.
+/// Invariant: Whatever kind of key a stick's files make (words, an extended private key, a hex seed, SLIP-39 shares, codex32 strings, corrected ones too), it is taken for a slot only as that slot's key, and a codex32 set short of its count is taken for none.
 /// Regression: Only words were checked, so a key of any other kind loaded for the slot whosever it was; or a short set loaded as the key an open vault's strings complete it to.
 /// Owner: app
 #[test]
@@ -73,4 +73,8 @@ fn a_key_of_every_kind_is_taken_only_as_the_slots() {
     }
     let short = not_the_slots(&wants(set), &shares(&CODEX[..1]), "", &cx);
     assert!(short.is_some_and(|t| t.as_str() != EN.app_not_wallet_key));
+    // A corrected string's key is told by the key inside.
+    let corrected = shares(&CODEX).marked(Some(faraday_kernel::session::Mark::Corrected));
+    assert!(not_the_slots(&wants(set), &corrected, "", &cx).is_none());
+    assert!(not_the_slots(&wants(keys[0].1), &corrected, "", &cx).is_some());
 }

@@ -1,6 +1,6 @@
 use faraday_gpg::Gpg;
 use faraday_kernel::Never;
-use faraday_kernel::feature::{KeyFlow, VaultLead};
+use faraday_kernel::feature::{KeyFlow, KeyMark, VaultLead};
 use faraday_kernel::vaults::{self, Change};
 use faraday_kernel::{AnyChange, ChangeId, Done, Owner};
 use faraday_kernel::{
@@ -66,6 +66,7 @@ impl Feature for Vaults {
     fn carry(state: &mut State, into: &mut Carried) {
         <faraday_vault_seal::VaultSeal as Feature>::carry(&mut state.seal, into);
         signed::carry(state, into);
+        state.pending_marks.carry(into);
         // The copies seen of each vault go across a lock, as `main` kept them for the power-on.
         if !state.summaries.all().is_empty() {
             into.put(crate::summaries::SUMMARIES, &state.summaries);
@@ -146,6 +147,7 @@ fn import_answered(
 fn unlock_left(state: &mut State) -> Effects<Msg, Out> {
     if state.unlock.picked().is_none() {
         state.setup.drop_code();
+        state.key_page = None;
     }
     if state.unlock_back && state.unlock.picked().is_none() {
         state.unlock_back = false;
@@ -463,9 +465,11 @@ fn step(state: &mut State, msg: Msg, cx: &Ctx<'_>) -> Effects<Msg, Out> {
 
 fn noticed(state: &mut State, notice: &Notice<'_>, cx: &Ctx<'_>) -> Effects<Msg, Out> {
     {
+        let unmarked = crate::pending::follow(state, notice, cx);
         // The pages are left: the camera ask of the GPG page ends, and its late answer is dropped.
         if matches!(notice, Notice::Left) {
             state.unlock_back = false;
+            state.key_page = None;
             state.setup.drop_code();
             state.scan.forget();
             // A tile waiting for a vault to open is not wanted once the pages are left.
@@ -558,7 +562,8 @@ fn noticed(state: &mut State, notice: &Notice<'_>, cx: &Ctx<'_>) -> Effects<Msg,
         };
         let codes = Totp::notice(&mut state.totp, notice, &reading).lift(Msg::Totp, totp_out);
         let keys = Gpg::notice(&mut state.gpg, notice, &reading).lift(Msg::Gpg, gpg_out);
-        create
+        unmarked
+            .and(create)
             .and(setting)
             .and(read)
             .and(closed)
@@ -760,6 +765,7 @@ fn record_seals(state: &mut State) {
         };
         let (vault, parent) = (o.vault_id, o.digest.replace(digest));
         state.summaries.sealed(&vault, parent, digest, count);
+        state.pending_marks.sealed(id, digest);
         if let Some(id) = id {
             crate::contents::remember(state, id);
         }
@@ -892,6 +898,9 @@ fn given(state: &mut State, id: ChangeId, change: AnyChange, cx: &Ctx<'_>) -> Ef
             if close.seal {
                 history::seal(state, cx.compute);
                 signed::seal(state, cx.compute);
+            }
+            for vault in state.open.store.ids().collect::<Vec<_>>() {
+                crate::pending::before_seal(state, vault, cx);
             }
             // The seals wait for randomness: every changed vault may be let go where its seal
             // cannot be made (`main`'s `seal_waits`).
@@ -1077,6 +1086,7 @@ pub fn lock_one(state: &mut State, id: VaultId, cx: &Ctx<'_>) -> Option<Effects<
     take_back_lost_keys(state, cx);
     history::seal_one(state, cx.compute, id);
     signed::seal_one(state, cx.compute, id);
+    crate::pending::before_seal(state, id, cx);
     let o = state.open.each().iter().find(|o| o.id == id)?;
     let target = faraday_vault_seal::Target {
         id,
@@ -1710,6 +1720,7 @@ fn opened_vault(
         history::opened(state, cx.view.settings.nonce_history, id);
         signed::opened(state, cx.view.settings.seal_amounts, id);
         crate::seals::remember(state, cx.compute, id);
+        crate::pending::opened(state, id, cx);
     }
     let mut fx = history::told(state, before);
     // What the vault keeps is read before the owners that follow vaults are told.
@@ -1728,6 +1739,7 @@ fn opened_vault(
     }
     // The vault is open: Unlock ends here, and is not left.
     let back = core::mem::take(&mut state.unlock_back);
+    let key_page = state.key_page.take().filter(|(file, _)| *file == from);
     let setup = state.setup.take_for(from);
     // Nothing of the passphrase or the key file is remembered, and the key file's copy
     // in Files is gone.
@@ -1741,7 +1753,12 @@ fn opened_vault(
     // so View contents shows it. So does one that goes back to the page that asked for the vault.
     // The import's stays on the page the import is on, with what the vault holds offered over it.
     let imported = import_asks(state, from);
-    let fx = if back || crate::flow_unlock::asks(state, from) {
+    // One asked for a key ends on that key's page, with nothing offered over it.
+    let opened = state.open.each().last().map(|o| o.id);
+    let fx = if let (Some((_, key)), Some(id)) = (key_page, opened) {
+        let tab = keep_tab(state, cx);
+        fx.and(tab).and(show_key(state, id, key, cx))
+    } else if back || crate::flow_unlock::asks(state, from) {
         fx.and(keep_tab(state, cx))
     } else if imported.is_some() {
         let fx = fx.and(keep_tab(state, cx));
@@ -1950,7 +1967,15 @@ fn file_asked(
     use faraday_kernel::feature::VaultAsk;
     // Unlock for the page that asked: the vault opened next is not shown over the way back.
     state.unlock_back = ask == VaultAsk::UnlockAndBack && state.open.opened_from(file).is_none();
+    state.key_page = None;
     match ask {
+        VaultAsk::KeyPage(key) => match state.open.opened_from(file).map(|o| o.id) {
+            Some(id) => show_key(state, id, key, cx),
+            None => {
+                state.key_page = Some((file, key));
+                open_file(state, file, name, cx)
+            }
+        },
         VaultAsk::Unlock | VaultAsk::UnlockAndBack | VaultAsk::ViewContents => {
             open_file(state, file, name, cx)
         }
@@ -2180,6 +2205,29 @@ fn open_entry(
     })
 }
 
+/// The page of the key `key` names in open vault `id`, in its kind of the contents; that kind's
+/// list where the vault does not hold it.
+fn show_key(state: &mut State, id: VaultId, key: KeyMark, cx: &Ctx<'_>) -> Effects<Msg, Out> {
+    use faraday_vault_contents::{Msg as C, Press as P};
+    let (listed, of, mark): (usize, u8, &[u8]) = match &key {
+        KeyMark::Gpg(print) => (GPG_KEYS, kind::GPG, print),
+        KeyMark::SecureBoot(owner) => (SECURE_BOOT, kind::SECURE_BOOT, owner),
+    };
+    let record = state
+        .open
+        .store
+        .records(id)
+        .of(of)
+        .find(|(_, r)| crate::put_every::known_by(*r).is_some_and(|k| k == mark))
+        .map(|(at, _)| C::Press(P::Item(at)));
+    [C::Show(id), C::Press(P::Kind(listed))]
+        .into_iter()
+        .chain(record)
+        .fold(Effects::none(), |fx, m| {
+            fx.and(Vaults::update(state, Msg::Contents(m), cx))
+        })
+}
+
 /// Whether the entry form of the vault last shown is refused: a read-only vault, or a stick in
 /// the way (Inside a vault's form).
 pub(crate) fn form_refused(state: &State, cx: &Ctx<'_>) -> bool {
@@ -2255,3 +2303,5 @@ fn add_entry(state: &mut State, cx: &Ctx<'_>) -> Effects<Msg, Out> {
 pub(crate) const ENTRIES: usize = 2;
 /// The contents' GPG keys kind.
 const GPG_KEYS: usize = 4;
+/// The contents' Secure Boot keys kind.
+const SECURE_BOOT: usize = 5;

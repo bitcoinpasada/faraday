@@ -925,7 +925,7 @@ composite is the one place the hand-over is written, and its test is one routing
   passphrase and the Seed XOR parts, the scan, the vault, seed files, sheets, public
   files, the descriptor, Sticks) and their done marks, which an item reads as not done until each
   is built (Copy, Passphrase and Seed XOR parts take theirs from the matches the cards send);
-  the quick paper backup; the wallet done card; saving the plan into the open vaults and the
+  the wallet's chart on the quick paper backup's end card; saving the plan into the open vaults and the
   Backups record; a Taproot multisig's split and the flow-kept
   shape of a backup past its lock.
 
@@ -949,7 +949,7 @@ session pane draws the files held; one owner keeps one list (K8). Turned down: a
 others message, which would be a fourth owner for one list.
 
 **Built:** the key store, the keys held for their backup, which a lock carries as the session's `session.held-keys` entry (05 §7.4) so that a key made here and not yet written stays held after the restart (the keys the session holds; the backup flows' subjects stay in the flow's own entry), the session's randomness, the wallets with the wallets waiting for their sheet, the Inbox and the Outbox, `Sign` and `SignMessage` (each on a job over the masters behind their `Arc`, nothing kept) and the session pane's model (`faraday-session`); `PutInbox`, an arrival in the Inbox (`Files::put_inbox`: the same file read again is not listed twice, a different file under a name the Inbox has goes under `stem-2.ext` and the answer says `Renamed`, a vault by length and tag whose header does not read is `Other`, a file that reads as a secret, in any of the text forms SECURITY-MODEL's "What counts as secret text" names, or that reads as no text and no kind the reader names, is held as one); what the Inbox's files give together, read through `Read::found` by file handle (`found.rs`: the wallets the wallet files describe, once each by descriptor with the session's own and whether each is loaded, the seeds the words files make by fingerprint with the loaded keys, and the account keys no wallet here uses; each file is read once, when it comes in or, for a public file a lock carried, when the session starts, and the sets are put together in `update` whenever files, wallets or keys change and once at the start, never while drawing, and gone with the files at a lock), and `Read::file_len`, the length of a held file; a PSBT waiting to be signed and the vaults' marks on the pane are not. What the Inbox's files give only together (a words file with the passphrase file named `passphrase-` and the fingerprint they make, at most 64 pairs worked out, and SLIP-39 shares and codex32 strings by their set) is worked out from the bytes when the list of Inbox files or a name in it changes: `Found` lists the seed once with all its files, a set short of its threshold as a waiting line, and a file of one extended private key or hex master seed as the seed it makes.
-**Open:** `Release` is sent only by a wallet's backup flow once every stick is written, and by the wallets area for a key Back up keeps only on paper once its other items are done and when the SLIP-39 shares of a key made here are typed back in Add a key, in each case only where no other wallet's backup keeps that key, so another carried hold of a session key ends only at power-off or at a lock that changes the mode (a GPG key's or Secure Boot keys' flow holds no key of the session, as on `main`, so it has none to release: such a key waits only in its flow, and no longer once its last stick is written); the wallet flows' held lists, which `main`'s gate also carried, wait for the wallet-flow port; what the Inbox gives does not yet read a words file paired with a passphrase file, a key line or a master seed in hex, SLIP-39 or codex32 shares, or a wallet rebuilt from split sheets.
+**Open:** a wallet's backup flow releases its keys once every stick is written (`Release`, and `ReleaseAway` for those not in the session then), and `Release` is sent too by the wallets area for a key Back up keeps only on paper once its other items are done and when the SLIP-39 shares of a key made here are typed back in Add a key, in each case only where no other wallet's backup keeps that key, so another carried hold of a session key ends only at power-off or at a lock that changes the mode (a GPG key's or Secure Boot keys' flow holds no key of the session, as on `main`, so it has none to release: such a key waits only in its flow, and no longer once its last stick is written); what the Inbox gives does not yet read a words file paired with a passphrase file, a key line or a master seed in hex, SLIP-39 or codex32 shares, or a wallet rebuilt from split sheets.
 
 The vault composite holds the open vaults (`faraday_keys::vault::OpenVaults`) and the vault
 features' states (section 01, §4.3). The settings owner holds the person's choices.
@@ -1051,7 +1051,7 @@ pub mod session {
     pub enum WaitingItem { Psbt(WalletId), Held(KeyId) }   // a PSBT to sign; a key held for its backup
     pub enum Changed { KeyCame(KeyId), KeyGone(KeyId), WalletCame(WalletId), WalletGone(WalletId),
                        FileCame(FileId), FileGone(FileId), Renamed, Held(KeyId), HeldReleased(KeyId),
-                       Network(Network) }
+                       HeldByFlow(KeyId), Network(Network) }
 }
 pub mod vaults {
     pub trait Read {
@@ -1401,7 +1401,9 @@ The session's changes, from the inventory's uses (`features/wallets.md`, `add-ke
 | `PutOutboxBeside` | the file's name, bytes (`Bytes`) and `admit` as `PutOutbox` | `Result<Placed, Refusal>`: the file's handle and the name it has |
 | `PutOutboxOver` | as `PutOutboxBeside`, and `copies`: the SHA-256 of each earlier copy it may replace | `Result<Placed, Refusal>`: the file's handle and the name it has |
 | `PutInbox` | the file's name and bytes (`Bytes`) | `Result<Arrived, Refusal>`: the handle, the name it has and whether it was listed, listed already or kept under another name |
-| `Hold`, `Release` | key and copy written | `()` |
+| `Hold`, `Release` | the key; `Release` says a copy of it is written, and releases the key of its words alone with it, never another passphrase of them. A key is held too while an open vault's record of its words says its backup is pending (whichever passphrase the record stores) or a plan there names it, unless its copy is written since power-on; a vault that closes leaves that hold. Every seal marks the records of the held keys' words, and `Changed::HeldReleased` takes the mark off the records the copy covers | `()` |
+| `HoldToFlow` | the keys whose hold a wallet's backup flow keeps from its Lock and write to its last stick: they sign nothing, and no vault's record says it (`Changed::HeldByFlow` takes the marks off before the answer, and the vault owner tells each vault it took one off, `Changed::Edited`, so that the session holds no other key of those words by it at the seal). Sent again before the lock of a round that added a vault, for the old mark that vault may have; a key among them whose copy is written already is told so too, and is not held by it | `()` |
+| `ReleaseAway` | the fingerprints of the keys a backup flow kept and that are not in the session, once every stick is written: the holds the flow kept of them end and their copies count as written, so that each signs when it is typed in again; a hold no flow keeps stays | `()` |
 
 ```rust
 /// A key as it comes in: each variant a wiping type, moved in (K-3).

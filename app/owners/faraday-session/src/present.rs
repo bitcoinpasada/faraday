@@ -325,10 +325,11 @@ fn key_rows<'s>(state: &'s State, show: &Show<'s>) -> Vec<SessionRow<'s, Press>>
         .collect()
 }
 
-/// A key's line: its name where it differs from its fingerprint, a passphrase mark and the
-/// wallet that uses it ("No wallet uses it" otherwise).
+/// A key's line: its name where it differs from its fingerprint, a passphrase mark, what a
+/// corrected codex32 string left it and the wallet that uses it ("No wallet uses it" otherwise).
 fn key_line(state: &State, k: &faraday_keys::KeyInfo, show: &Show<'_>) -> Text {
-    faraday_present::pick::key_line(k, state.wallets.views(), show.strings())
+    let mark = state.store.mark_of(k.fingerprint);
+    faraday_present::pick::key_line(k, mark, state.wallets.views(), show.strings())
 }
 
 /// The details of the key `open` names, when its row stands open (`docs/SESSION-PANE.md` §2):
@@ -637,7 +638,7 @@ fn waiting_rows<'s>(
             Icon::Lock,
             Shown::made(Text::fill(s.backup_flow_home_lead, &[name.as_str()])),
             Shown::plain(s.home_card_backup_not_finished),
-            Press::Key(id),
+            Press::FinishBackup(id),
         )));
     }
     rows.extend(psbt_rows(state, show));

@@ -45,11 +45,13 @@ fn give(state: &mut State, cx: &Ctx<'_>, n: u32, change: Change) -> seen_type::S
     ))
 }
 
+mod backup_holds;
 mod device_own;
 mod empty_slot;
 mod hostile;
 mod key_offers;
 mod node;
+mod online;
 mod passphrase_new;
 mod shares;
 mod strings_kept;
@@ -1921,14 +1923,24 @@ fn the_carried_holds_cost_only_their_bad_lines() {
     let mut bytes = format!("held-keys 99\n{a}\n").into_bytes();
     bytes.extend_from_slice(b"\xff\n");
     bytes.extend_from_slice(format!("{b}\n{a}\n").as_bytes());
-    let held = crate::store::HeldKeys::decode(&bytes).expect("read");
+    let held = crate::holds::HeldKeys::decode(&bytes).expect("read");
     assert_eq!(
         held.encode().expose(),
         format!("held-keys 1\n{a}\n{b}\n").as_bytes()
     );
 
+    // A hold a backup flow keeps says so, with the key's fingerprint; what is not known after the
+    // digits, a word or a fingerprint that is none, leaves the hold.
+    let c = "ef".repeat(32);
+    let bytes = format!("held-keys 1\n{a} flow 0a0b0c0d\n{b} other\n{c} flow 0a0b\n");
+    let held = crate::holds::HeldKeys::decode(bytes.as_bytes()).expect("read");
+    assert_eq!(
+        held.encode().expose(),
+        format!("held-keys 1\n{a} flow 0a0b0c0d\n{b}\n{c}\n").as_bytes()
+    );
+
     let many: String = (0..5000u32).map(|n| format!("{n:064x}\n")).collect();
-    let held = crate::store::HeldKeys::decode(many.as_bytes()).expect("read");
+    let held = crate::holds::HeldKeys::decode(many.as_bytes()).expect("read");
     assert_eq!(held.0.len(), 1024);
 }
 
@@ -3261,7 +3273,10 @@ fn a_moving_session_refuses_every_other_way_in() {
     assert!(flow.check_read(cx.compute, WORDS, "").is_ok());
     let check = flow.check_take().expect("the check holds a key");
     let changes = [
-        Change::KeepCheck(session::KeepCheck(check)),
+        Change::KeepCheck(session::KeepCheck {
+            taken: check,
+            mark: None,
+        }),
         Change::AddFound(session::AddFound {
             key: KeyId::minted(1),
             suffix: words(),
@@ -5379,7 +5394,8 @@ fn keep_check(
     from: &mut faraday_keys::Keys,
 ) -> seen_type::Seen {
     let taken = from.check_take().expect("the check holds a key");
-    give(state, cx, n, Change::KeepCheck(session::KeepCheck(taken)))
+    let keep = session::KeepCheck { taken, mark: None };
+    give(state, cx, n, Change::KeepCheck(keep))
 }
 
 /// Invariant: Keep this key for a check of words, of words with a passphrase or of a master seed loads the key checked, as Add a key loads it, and the flow's store gives it up and holds no check after.
@@ -5413,6 +5429,26 @@ fn a_kept_check_joins_the_session_and_leaves_the_flows_store_empty() {
         )));
     }
     assert_eq!(state.store.keys().len(), 3);
+}
+
+/// Invariant: A check kept with the mark of a corrected codex32 string leaves the key carrying it.
+/// Regression: Keep this key dropped the mark, so a key of a string nobody read again looked like any other.
+/// Owner: app
+#[test]
+fn a_kept_check_of_a_corrected_string_carries_its_mark() {
+    use faraday_kernel::session::Mark;
+    let view = TestView::device().with_selftest_passed();
+    let cx = view.ctx();
+    let mut state = started(&view);
+    let mut flow = faraday_keys::Keys::on(state.store.keys().network(), true);
+    let read = flow.check_read_seed(cx.compute, &[7u8; 32]);
+    let facts = read.map_err(|_| ()).expect("the check reads");
+    let taken = flow.check_take().expect("the check holds a key");
+    let mark = Some(Mark::Repaired);
+    let keep = session::KeepCheck { taken, mark };
+    let fx = give(&mut state, &cx, 1, Change::KeepCheck(keep));
+    assert!(kept(&fx).is_ok());
+    assert_eq!(state.store.mark_of(facts.fingerprint), mark);
 }
 
 /// Invariant: A key that is already loaded, and any key while a stick is attached, are refused as Add a key refuses them, and the check comes back whole for the flow to hold again.
@@ -8393,7 +8429,7 @@ mod vault_key_source {
     /// An open vault with the key of [`WORDS`] kept, with `passphrase` stored beside it. The tests
     /// that open one take over 0.1 s: the lowest cost a vault file takes is stretched to make it
     /// and again to open it.
-    fn vault_with(passphrase: Option<&str>) -> (OpenVaults, VaultId) {
+    pub(super) fn vault_with(passphrase: Option<&str>) -> (OpenVaults, VaultId) {
         use faraday_crypto::Zeroizing;
         use faraday_keys::job::StretchJob;
         use faraday_keys::vault::SEAL_RANDOM_LEN;
@@ -8449,7 +8485,7 @@ mod vault_key_source {
     }
 
     /// The place of the vault's key record.
-    fn place(store: &OpenVaults, vault: VaultId) -> usize {
+    pub(super) fn place(store: &OpenVaults, vault: VaultId) -> usize {
         store
             .records(vault)
             .of(faraday_vault::records::kind::KEY)
@@ -8493,7 +8529,7 @@ mod vault_key_source {
         answer(&mut seen(Session::update(state, msg, cx)))
     }
 
-    fn view_with(store: OpenVaults) -> TestView {
+    pub(super) fn view_with(store: OpenVaults) -> TestView {
         TestView::device()
             .with_selftest_passed()
             .with_vaults(Box::new(Shelf(store)))

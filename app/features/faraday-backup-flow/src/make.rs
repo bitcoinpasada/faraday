@@ -98,6 +98,8 @@ pub enum KeysNotMade {
     Clock,
     /// The system gave none of the randomness.
     NoRandomness,
+    /// A stick was put in since the press.
+    PullFirst,
     /// A lock stopped before the keys came.
     Stopped,
     /// The keys could not be made.
@@ -300,6 +302,11 @@ impl BackupFlow {
         if self.adding {
             return None;
         }
+        // A key made is made once (`main`'s `flow_make_ask`): a flow of its hold line alone, its
+        // vaults not known, goes from here to the round, by any lock.
+        if self.made {
+            return Some(Refusal::Waiting);
+        }
         if self.restoring() {
             // The button is drawn once every line is checked (`onward`).
             return self.lines_missing().then_some(Refusal::Waiting);
@@ -392,6 +399,7 @@ impl BackupFlow {
             Err(why) => {
                 self.live.asked = None;
                 self.live.make_why = match why {
+                    KeysNotMade::PullFirst => return none.note(Said::PullFirst),
                     KeysNotMade::TimeAsked | KeysNotMade::Stopped => None,
                     KeysNotMade::Clock => Some(MakeWhy::Clock),
                     KeysNotMade::NoRandomness => Some(MakeWhy::NoRandomness),
@@ -519,11 +527,13 @@ impl BackupFlow {
         }
     }
 
-    /// The bytes drawn for the key: the make job runs with them; none drawn makes nothing.
+    /// The bytes drawn for the key: the make job runs with them; none drawn makes nothing, and
+    /// neither does a stick put in since the press, which is said (`main`'s `flow_make_work`).
     pub(crate) fn drew(
         &mut self,
         ticket: Ticket,
         drew: Result<Bytes, NoRandomness>,
+        view: &View<'_>,
     ) -> FlowFx<BackupFlow> {
         let none = FlowFx::<BackupFlow>::none();
         let Some((now, user_id, expiry)) = self
@@ -532,6 +542,10 @@ impl BackupFlow {
         else {
             return none;
         };
+        if stick_in_the_way(view.facts).is_some() {
+            self.live.asked = None;
+            return none.note(Said::PullFirst);
+        }
         let input = match drew {
             Ok(drawn) if drawn.expose().len() >= DRAWN => Input {
                 ticket: self.live.wait.begin(),
@@ -590,34 +604,46 @@ impl BackupFlow {
         )
     }
 
-    /// The round's **Copy the key**: the record of the key an open vault holds is copied into the
-    /// round's vaults, all or none.
+    /// The round's **Copy the key**: the record of the key, from any open vault of the plan that
+    /// holds it, is copied into the open ones that do not, all or none (`main`'s `flow_copy_key`).
+    /// One the flow took for a holder is filled too: a vault's seal counts as the key's copy by
+    /// `made_in` here (`sealed_whole`), where `main` looks for the key again as it seals. With the
+    /// key in each already the flow goes on.
     fn copy_key(&mut self, cx: &Ctx<'_>) -> FlowFx<BackupFlow> {
         if self.kind.is_wallet() {
             return self.copy_wallet();
         }
         let none = FlowFx::<BackupFlow>::none();
         let into = self.round_vaults();
-        let source = self.subject.as_ref().and_then(|sub| {
-            let open = cx.view.vaults.open();
-            self.made_in.iter().find_map(|&v| {
-                let id = self.open_id(v)?;
-                Some((id, record_in(open, id, self.kind, sub)?))
-            })
-        });
-        let (Some((vault, record)), Some(vaults)) = (source, self.open_ids(&into)) else {
+        let mut source = None;
+        let mut vaults = Vec::new();
+        if let Some(sub) = &self.subject {
+            let used = self.plan.used_vaults();
+            for id in used.into_iter().filter_map(|v| self.open_id(v)) {
+                match record_in(cx.view.vaults.open(), id, self.kind, sub) {
+                    Some(record) => source = source.or(Some((id, record))),
+                    None => vaults.push(id),
+                }
+            }
+        }
+        let (Some((vault, record)), Some(_)) = (source, self.open_ids(&into)) else {
             self.live.make_why = Some(MakeWhy::NoCopy);
             return none;
         };
-        let ticket = self.live.wait.begin();
-        self.live.make_why = None;
-        self.live.asked = Some(Asked {
+        let asked = Asked {
             now: 0,
             user_id: Text::new(),
             expiry: 0,
             into,
             subject: None,
-        });
+        };
+        if vaults.is_empty() {
+            self.key_is_in(asked);
+            return none;
+        }
+        let ticket = self.live.wait.begin();
+        self.live.make_why = None;
+        self.live.asked = Some(asked);
         none.change(
             PutEvery {
                 vaults,

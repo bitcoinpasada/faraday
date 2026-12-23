@@ -306,6 +306,17 @@ fn keys_are_not_made_without_randomness() {
     assert!(matches!(made, Err(MakeRefusal::NoRandomness)));
 }
 
+/// Invariant: A stick in the computer as the randomness comes makes no Secure Boot keys, and the flow is told so.
+/// Regression: Only the press looked for a stick, so keys were made with one put in after it.
+/// Owner: app
+#[test]
+fn keys_are_not_made_with_a_stick_in() {
+    let view = TestView::device().with_stick_attached();
+    let mut state = started();
+    let made = make(&mut state, &at(&view), 2, "Ann", Some(&[0x5a; 64]));
+    assert!(matches!(made, Err(MakeRefusal::PullFirst)));
+}
+
 /// Invariant: The keys made are named as typed with the spaces trimmed, or by the owner GUID when no name was typed, and the subject is the owner GUID the record holds.
 /// Regression: The name kept its spaces, a nameless owner had an empty name, or the subject was not the record's, so the sheet never finds the keys.
 /// Owner: app

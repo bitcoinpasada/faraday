@@ -5,7 +5,7 @@ address_check 1
 backups 2
 bip85 14
 boot_import 1
-codex32 63
+codex32 47
 common 171
 compact 63
 compare 0
@@ -25,7 +25,7 @@ plan 2
 psbt_refusal 16
 samples 1
 scan 4
-screens_backup 73
+screens_backup 64
 screens_create 13
 screens_entry 21
 screens_files 80

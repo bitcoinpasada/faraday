@@ -87,8 +87,6 @@ macro_rules! words_codex32 {
     codex32_correct_suggest: "Suggest corrections",
     /// Title over a proposal's pairs.
     codex32_correct_possible: "Possible correction",
-    /// One box a proposal changes: `{}` the box, counted from 1 at `m`, what it was, what it would be.
-    codex32_correct_pair: "Box {} · {} → {}",
     /// The page of pairs on show: `{}` the page, `{}` how many.
     codex32_correct_page: "Page {} of {}",
     /// Button: the proposal's previous page.

@@ -1009,6 +1009,10 @@ pub struct State {
     /// (`VaultAsk::UnlockAndBack`), until that or until the vault pages are left.
     #[lock(public)]
     pub(crate) unlock_back: bool,
+    /// The key whose page is shown once the vault of this file is open (`VaultAsk::KeyPage`),
+    /// until that or until its Unlock or the vault pages are left.
+    #[lock(public)]
+    pub(crate) key_page: Option<(faraday_kernel::FileId, faraday_kernel::feature::KeyMark)>,
     /// A setup code carried through the unlock of the vault it goes into.
     #[lock(kept)]
     pub(crate) setup: crate::setup::Carried,
@@ -1019,6 +1023,10 @@ pub struct State {
     /// the seal.
     #[lock(session)]
     pub(crate) amounts: Amounts,
+    /// The marks "backup pending" this session's locks made, and the files they are in: hashes
+    /// alone, carried by their entry.
+    #[lock(public)]
+    pub(crate) pending_marks: crate::pending::Marks,
     /// The vault being sealed alone for a new passphrase, until its seal ends: sealed, its Unlock
     /// opens for the one unlock with the new passphrase (F301).
     #[lock(public)]
@@ -1069,6 +1077,7 @@ impl State {
             files_kept: Vec::new(),
             gates: Gates::default(),
             unlock_back: false,
+            key_page: None,
             setup: crate::setup::Carried::default(),
             import_ask: None,
             import_offers: None,
@@ -1080,6 +1089,7 @@ impl State {
             scan_by: None,
             nonces: Nonces::default(),
             amounts: crate::signed::start(carried, cx.view.settings.seal_amounts),
+            pending_marks: crate::pending::Marks::start(carried),
             rekeying: None,
         }
     }

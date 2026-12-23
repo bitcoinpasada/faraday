@@ -1737,7 +1737,7 @@ pub static BLOCKS: &[Block] = &[
         secret: &[m("Reveal::PaperForm"), p("GF(32) multiplication, the checksum's residue and the alphabet's lookup are written without a branch or a table index on a symbol's value, as the code documents; the code states no other timing."), p("The work set's rows and strings are lent only for a paper form; the strings and the seed are wiped on drop.")],
         limits: &[p("A worksheet refuses a length that is not codex32's and a symbol outside the bech32 alphabet."), p("A scheme takes any threshold up to 9 and up to 31 strings."), p("The set is not made before every character is in.")],
         own_calls: &[p("A further share is derived only from exactly k strings at an index not in use. Conservative, F90.")],
-        screens: &["faraday-keygen", "faraday-backup", "faraday-codex-shares", "faraday-session"],
+        screens: &["faraday-keygen", "faraday-add-key", "faraday-backup", "faraday-codex-shares", "faraday-seed-checks", "faraday-session"],
         from_step: &[],
     },
     Block {
@@ -1753,7 +1753,7 @@ pub static BLOCKS: &[Block] = &[
         secret: &[p("none: no secret leaves faraday-keys"), p("GF(32) multiplication, the checksum's residue and the alphabet's lookup are written without a branch or a table index on a symbol's value, as the code documents; the code states no other timing."), p("The strings are fixed arrays wiped on drop.")],
         limits: &[p("ms1 and, where a string of the set is in, the threshold and identifier boxes are never changed."), p("Insertions, deletions and swapped boxes are not searched for."), p("A character outside the bech32 alphabet other than ? is refused, not read as unreadable."), p("More than 8 unreadable boxes that are not one run are refused.")],
         own_calls: &[p("Correction is opt-in, off whenever the form opens, proposes only where the correction is unique, and is never applied: the person types the changed boxes again. Conservative, F94."), p("A character outside the bech32 alphabet is not read as an erasure, and more than 8 erasures not in one run are refused; BIP 93 makes the first optional, and python-codex32 accepts both. Conservative, F155.")],
-        screens: &["faraday-add-key", "faraday-backups-list"],
+        screens: &["faraday-add-key", "faraday-backups-list", "faraday-seed-checks"],
         from_step: &[],
     },
     Block {
@@ -1881,7 +1881,7 @@ pub static BLOCKS: &[Block] = &[
         secret: &[p("none: no secret leaves faraday-keys"), p("The header's and every block's HMAC are compared in constant time (`verify_slice`); Argon2, SHA-2 and ChaCha20 state nothing more."), p("The keys are Secret values wiped on drop; the decrypted and inflated body are Zeroizing buffers; the passphrase's NFC form is wiped on drop.")],
         limits: &[p("Refuses a file longer than the largest vault takes, and one whose version, cipher, KDF or cost is not one the reader takes, before any derivation; a file of another length is not refused."), p("Refuses a file in which any block's HMAC or the header's does not verify."), p("A wrong passphrase and a file that needs a key file as well give the same refusal."), p("KDBX 3.1, AES-KDF, Twofish and an empty passphrase are named and refused.")],
         own_calls: &[p("A file a KeePass app saved with other settings is opened and changed like any vault, and its next seal writes it in Faraday's one shape; it is held read only only for a `faraday.format` other than the one this build writes or a Meta that reads ambiguously (F190). Conservative, F190.")],
-        screens: &["faraday-vault-unlock", "faraday-vault-contents", "faraday-backup-flow", "faraday-session", "faraday-vault-seal"],
+        screens: &["faraday-vault-unlock", "faraday-vault-contents", "faraday-backup-flow", "faraday-session", "faraday-vault-seal", "faraday-vaults"],
         from_step: &[],
     },
     Block {
@@ -1961,7 +1961,7 @@ pub static BLOCKS: &[Block] = &[
         secret: &[p("none: no secret leaves faraday-keys"), p("Not applicable: no secret-dependent comparison is made."), p("A copied-out record is a Held value wiped on drop; a record removed or replaced is wiped; every record of a vault is wiped when it closes.")],
         limits: &[p("A record's size counts against the file; a vault whose records no longer fit the largest size cannot be sealed."), p("A codex32 set's record holds the threshold, identifier, length and each string's state, and no string.")],
         own_calls: &[p("Faraday's own record layouts (`docs/VAULT.md` §7); the payload layouts are read by a second implementation Faraday's authors wrote from that document (`area_vault.py`) and the items by pykeepass, `keepassxc-cli` and keepass-rs. Novel, F97.")],
-        screens: &["faraday-backup-flow", "faraday-vault-list", "faraday-vault-unlock", "faraday-vault-contents", "faraday-vault-seal"],
+        screens: &["faraday-backup-flow", "faraday-vault-list", "faraday-vault-unlock", "faraday-vault-contents", "faraday-vault-seal", "faraday-vaults"],
         from_step: &[],
     },
     Block {

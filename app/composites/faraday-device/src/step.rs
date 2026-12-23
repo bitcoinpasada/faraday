@@ -89,6 +89,10 @@ impl State {
             .left_flows
             .iter()
             .find(|(_, p)| p.going() == Some(going))
+            // The backup flow left on show may be a key's from Tools, which is no part of a wallet's.
+            .filter(|(_, p)| {
+                *p != Page::Wallets(W::BackupFlow) || !self.wallets.backup_flow_on_tools()
+            })
         {
             return *page;
         }
