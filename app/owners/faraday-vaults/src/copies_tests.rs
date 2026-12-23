@@ -299,13 +299,7 @@ fn an_imports_unlock_of_an_older_copy_waits_for_the_persons_answer() {
     let cx = view.ctx();
     for open in [false, true] {
         let mut later = after_a_seal(&view);
-        later.flow_unlock = Some((
-            faraday_kernel::ChangeId {
-                generation: 0,
-                n: 9,
-            },
-            FileId::minted(8),
-        ));
+        later.flow_unlock = Some(crate::flow_unlock::Asked::of_another(8));
         let _ = later.flow_live.begin();
         let ticket = Waiting::default().begin();
         let _ = seen(Vaults::update(
