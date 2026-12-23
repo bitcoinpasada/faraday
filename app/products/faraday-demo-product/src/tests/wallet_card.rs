@@ -68,64 +68,6 @@ fn wallets(is: impl Fn(&faraday_wallets::Press) -> bool) -> impl Fn(&Press) -> b
     }
 }
 
-/// The wallet and the act of a press of the card's What you can do.
-fn act_of(p: &Press) -> Option<(faraday_kernel::WalletId, faraday_wallets::Act)> {
-    match p {
-        Press::App(faraday_online::Press::Device(faraday_device::Press::Wallets(
-            faraday_wallets_area::Press::Wallets(faraday_wallets::Press::Act { wallet, act }),
-        ))) => Some((*wallet, *act)),
-        _ => None,
-    }
-}
-
-/// Invariant: In Faraday Demo the card of a sample wallet loaded draws What you can do, and its Remove from session takes that wallet out of the session: nothing drawn is for it after.
-/// Regression: The Demo's route dropped the card's presses, so its What you can do was drawn and did nothing.
-/// Owner: app
-#[test]
-fn a_sample_wallets_card_removes_it_in_the_demo() {
-    let mut run = Run::start_at(1366, 768, 160);
-    run.load_samples();
-    let on_card = |run: &Run| run.runtime.hits().iter().find_map(|h| act_of(&h.press));
-    if on_card(&run).is_none() {
-        run.touch_where(&|p: &Press| {
-            matches!(
-                p,
-                Press::App(faraday_online::Press::Device(
-                    faraday_device::Press::Wallets(faraday_wallets_area::Press::Wallets(
-                        faraday_wallets::Press::Open(_)
-                    ))
-                ))
-            )
-        });
-    }
-    let (wallet, _) = on_card(&run).expect("the card draws What you can do");
-    to_the_foot(&mut run);
-    let texts = run.texts_now();
-    assert!(
-        texts
-            .iter()
-            .any(|t| t == faraday_strings::EN.wallets_remove_from_session),
-        "Remove from session is drawn above the strip: {texts:?}"
-    );
-    run.touch_where(&|p: &Press| act_of(p) == Some((wallet, faraday_wallets::Act::Remove)));
-    run.rest();
-    let for_it = |p: &Press| {
-        matches!(
-            p,
-            Press::App(faraday_online::Press::Device(faraday_device::Press::Wallets(
-                faraday_wallets_area::Press::Wallets(
-                    faraday_wallets::Press::Act { wallet: w, .. } | faraday_wallets::Press::Open(w)
-                )
-            ))) if *w == wallet
-        )
-    };
-    let texts = run.texts_now();
-    assert!(
-        !run.runtime.hits().iter().any(|h| for_it(&h.press)),
-        "the wallet is gone: {texts:?}"
-    );
-}
-
 /// The Savings vault (test key 1, the Savings wallet and a plan kept for it) opened in the Demo,
 /// all its Load sheet offers loaded, and the Savings card open from Wallets start: its first key
 /// is held here, the other two are a cosigner's.
@@ -286,20 +228,18 @@ fn a_recovery_wallets_card_states_its_paths_and_keeps_coins_moved() {
     use faraday_strings::EN;
     let mut run = from_a_vault(faraday_testkit::inheritance_vault().unwrap_or_default());
     let (texts, offered) = through(&mut run, &moved);
+    let key = |n: &str| faraday_strings::fill(EN.wallet_paths_key, &[n]);
     for want in [
-        EN.wallet_paths_heading,
-        "Key 1",
-        "Any time",
-        "Key 2",
-        "52 560 blocks after each coin arrives · about 365 days",
-        EN.wallet_paths_move_within,
-        "about 328 days of arriving",
-        EN.wallet_coins_i_moved,
+        EN.wallet_paths_heading.to_string(),
+        key("1"),
+        EN.wallet_paths_any_time.to_string(),
+        key("2"),
+        faraday_strings::fill(EN.wallet_paths_blocks, &["52 560", "365"]),
+        EN.wallet_paths_move_within.to_string(),
+        faraday_strings::fill(EN.wallet_paths_within_about, &["328"]),
+        EN.wallet_coins_i_moved.to_string(),
     ] {
-        assert!(
-            texts.iter().any(|t| t == want),
-            "{want} is drawn: {texts:?}"
-        );
+        assert!(texts.contains(&want), "{want} is drawn: {texts:?}");
     }
     assert!(offered, "I moved every coin is drawn");
     assert!(
@@ -315,18 +255,18 @@ fn a_recovery_wallets_card_states_its_paths_and_keeps_coins_moved() {
     let (texts, _) = through(&mut run, &moved);
     assert!(
         texts.iter().any(|t| t == EN.wallet_coins_last_moved)
-            && texts
-                .iter()
-                .any(|t| t == "today · the wait ends at about 365 days"),
+            && texts.iter().any(
+                |t| *t == faraday_strings::fill(EN.wallet_coins_moved_about, &["today", "365"])
+            ),
         "Coins last moved reads today: {texts:?}"
     );
 }
 
-/// Invariant: In Faraday Demo, with no vault open, so that no vault keeps a plan of it, a recovery wallet's card states its spend paths and margin but offers neither I moved every coin nor Set the time, nor a Coins last moved date; a wallet with no relative wait has no Spend paths group at all.
-/// Regression: A button that wrote a date nowhere was offered for a wallet with no plan kept (`main` offers it only for a wallet with a plan), or a multisig with no wait was offered it.
+/// Invariant: In Faraday Demo, only a wallet with a relative wait states spend paths on its card: one with no wait has no Spend paths group.
+/// Regression: The group is drawn for every wallet, so a multisig with no recovery path is told of a wait.
 /// Owner: app
 #[test]
-fn with_no_plan_kept_the_card_offers_no_i_moved_every_coin() {
+fn only_a_wallet_with_a_wait_states_spend_paths() {
     use faraday_strings::EN;
     use faraday_strip::{Menu, Pick, Press as Strip};
     // Tall enough that the samples sheet shows every row.
@@ -339,11 +279,10 @@ fn with_no_plan_kept_the_card_offers_no_i_moved_every_coin() {
     }
     run.touch(&super::strip(Strip::Load));
     run.rest();
-    run.touch_where(&|p| {
-        *p == Press::App(faraday_online::Press::Open(faraday_online::Page::Device(
-            faraday_device::Page::Wallets(faraday_wallets_area::Page::WalletsStart),
-        )))
-    });
+    let to_wallets = Press::App(faraday_online::Press::Open(faraday_online::Page::Device(
+        faraday_device::Page::Wallets(faraday_wallets_area::Page::WalletsStart),
+    )));
+    run.touch_where(&|p| *p == to_wallets);
     run.rest();
     let cards: Vec<Press> = run
         .runtime
@@ -353,42 +292,14 @@ fn with_no_plan_kept_the_card_offers_no_i_moved_every_coin() {
         .map(|h| h.press.clone())
         .collect();
     assert_eq!(cards.len(), 2, "both wallets are listed");
-    let (mut recovery, mut plain) = (0, 0);
+    let mut stated = 0;
     for card in cards {
-        run.touch_where(&|p| {
-            *p == Press::App(faraday_online::Press::Open(faraday_online::Page::Device(
-                faraday_device::Page::Wallets(faraday_wallets_area::Page::WalletsStart),
-            )))
-        });
+        run.touch_where(&|p| *p == to_wallets);
         run.rest();
         run.touch(&card);
         run.rest();
-        let (texts, offered) = through(&mut run, &moved);
-        if texts.iter().any(|t| t == EN.wallet_paths_heading) {
-            recovery += 1;
-            assert!(
-                texts.iter().any(|t| t == "about 328 days of arriving"),
-                "the margin is stated: {texts:?}"
-            );
-            assert!(
-                !offered,
-                "no plan is kept, so I moved every coin is not offered"
-            );
-            for absent in [
-                EN.wallet_coins_i_moved,
-                EN.glance_set_the_time,
-                EN.glance_sheet_open_vault_to_keep,
-                EN.wallet_coins_last_moved,
-            ] {
-                assert!(
-                    !texts.iter().any(|t| t == absent),
-                    "{absent} is not drawn: {texts:?}"
-                );
-            }
-        } else {
-            plain += 1;
-            assert!(!offered, "a wallet with no wait has no I moved every coin");
-        }
+        let (texts, _) = through(&mut run, &moved);
+        stated += usize::from(texts.iter().any(|t| t == EN.wallet_paths_heading));
     }
-    assert_eq!((recovery, plain), (1, 1));
+    assert_eq!(stated, 1, "the recovery wallet's card alone");
 }

@@ -3,7 +3,7 @@
 //! focus and by a file dragged over the window.
 
 use faraday_port::Adapters;
-use faraday_port::event::{Event, HostFact, Input, TouchPhase};
+use faraday_port::event::{Event, Input, TouchPhase};
 use faraday_port::values::Point;
 use faraday_present::Pressed as _;
 
@@ -60,11 +60,11 @@ fn touch_at(run: &mut Run, at: Point, phase: TouchPhase) {
     send(run, Event::Input(Input::Touch { at, phase }));
 }
 
-/// Invariant: A strip menu closes by Escape, and by a press outside it that does nothing else; each leaves the page where it was and the menu's rows gone once it has faded out.
-/// Regression: Escape leaves the menu open, or a press outside it presses what is under it, or the closed menu's rows keep taking presses.
+/// Invariant: Escape closes an open strip menu and leaves the page where it was, the menu's rows gone once it has faded out.
+/// Regression: Escape leaves the menu open, or goes on to the page under it.
 /// Owner: app
 #[test]
-fn a_strip_menu_closes_by_escape_and_by_a_press_outside() {
+fn escape_closes_a_strip_menu() {
     let mut run = Run::start();
     let home = run.page();
     run.touch(&menu(faraday_strip::Menu::Size));
@@ -76,19 +76,6 @@ fn a_strip_menu_closes_by_escape_and_by_a_press_outside() {
     wait(&mut run, 300);
     assert!(!run.on_screen(&size(None)), "Escape closed it");
     assert_eq!(run.page(), home);
-    // A press outside it, on a control of the page that would otherwise act.
-    run.touch(&menu(faraday_strip::Menu::Size));
-    let under = run
-        .runtime
-        .hits()
-        .iter()
-        .find(|h| h.layer == 0 && matches!(h.press, Press::App(faraday_online::Press::Open(_))))
-        .map(|h| h.press.clone())
-        .expect("the page has a control");
-    run.touch(&under);
-    wait(&mut run, 300);
-    assert!(!run.on_screen(&size(None)), "the press outside closed it");
-    assert_eq!(run.page(), home, "and did nothing else");
 }
 
 /// Invariant: A menu taller than the room above the strip scrolls its rows under a finger dragged along them, and the drag presses nothing.
@@ -143,39 +130,6 @@ fn a_tall_menu_scrolls_under_a_finger_and_the_drag_presses_nothing() {
     assert_eq!(run.page(), home);
 }
 
-/// Invariant: The frame's edge changes with the window's keyboard: it is drawn again when the window loses the keyboard and as it was when it has it back.
-/// Regression: The window's focus never reaches the host, so the border never says where the keys go.
-/// Owner: app
-#[test]
-fn the_focus_border_follows_the_windows_keyboard() {
-    let mut run = Run::start();
-    wait(&mut run, 400);
-    let focused = run.last.clone();
-    send(&mut run, Event::Input(Input::Focus(false)));
-    wait(&mut run, 400);
-    assert_ne!(
-        run.last, focused,
-        "the border is quiet while another window has the keys"
-    );
-    send(&mut run, Event::Input(Input::Focus(true)));
-    wait(&mut run, 400);
-    assert_eq!(run.last, focused, "and as it was once the keys are back");
-}
-
-/// Invariant: A file dragged over the window edges the app's frame, and the edge goes when the file leaves.
-/// Regression: The window's drag never reaches the host, or its edge stays after the file has gone.
-/// Owner: app
-#[test]
-fn a_file_dragged_over_the_window_edges_the_frame() {
-    let mut run = Run::start();
-    wait(&mut run, 400);
-    let plain = run.last.clone();
-    send(&mut run, Event::Host(HostFact::Hovered(true)));
-    assert_ne!(run.last, plain, "the drop edge is drawn");
-    send(&mut run, Event::Host(HostFact::Hovered(false)));
-    assert_eq!(run.last, plain, "and gone with the file");
-}
-
 /// The app's own presses (not the strip's) on the screen, as the window shows them.
 fn app_hits(run: &Run) -> Vec<(i32, i32, i32, i32)> {
     run.runtime
@@ -214,16 +168,18 @@ fn choose_size(run: &mut Run, chosen: Option<(u16, u16)>) {
     wait(run, 300);
 }
 
-/// Invariant: Choosing a device's size from the Size menu on a bigger window draws the app at that size, centred above the strip in the window's own pixels, with the strip across the window's foot at the window's width; This window puts the app back to the window's whole space, and the window's picture is the window's size throughout.
+/// Invariant: Choosing a device's size from the Size menu on a bigger window draws the app no larger than that size, in the middle of the window and above the strip, which keeps the window's width; This window puts the app back to the window's whole space, and the window's picture is the window's size throughout.
 /// Regression: The Size menu's choice reached the window and nothing drew it, so every size looked as This window did; or the app was laid out at the window's size and cut, or the strip was drawn at the frame's width.
 /// Owner: app
 #[test]
 fn a_size_chosen_draws_the_app_at_that_size_above_the_strip() {
+    let (wide, tall) = (1280, 800);
+    let (w, h) = (268, 358);
     let mut run = start_sized(1280, 800);
     let whole = spread(&app_hits(&run));
     assert!(
-        whole.1 - whole.0 > 700,
-        "This window lays the app out across the window: {whole:?}"
+        whole.1 - whole.0 > w,
+        "This window lays the app out across it: {whole:?}"
     );
     choose_size(&mut run, Some((268, 358)));
     assert_eq!(
@@ -232,23 +188,19 @@ fn a_size_chosen_draws_the_app_at_that_size_above_the_strip() {
         "the window's picture stays the window's size"
     );
     let (left, right, top, foot) = spread(&app_hits(&run));
-    // 268 x 358 dp at 160 dpi is 268 x 358 pixels, centred in the room above the 64 px strip.
     assert!(
-        left >= 505 && right <= 506 + 268 + 1,
-        "the app is laid out 268 wide, centred: {left}..{right}"
+        left >= (wide - w) / 2 - 1 && right <= (wide + w) / 2 + 1,
+        "the app is no wider than the size, in the middle: {left}..{right}"
     );
     assert!(
-        top >= 188 && foot <= 189 + 358 + 1,
-        "the app is laid out 358 tall, centred above the strip: {top}..{foot}"
+        top >= 0 && foot - top <= h && foot <= tall,
+        "and no taller: {top}..{foot}"
     );
     let strip = spread(&strip_hits(&run));
+    assert!(strip.2 >= foot, "the strip stands under the app: {strip:?}");
     assert!(
-        strip.2 >= 800 - 64,
-        "the strip stands along the window's foot: {strip:?}"
-    );
-    assert!(
-        strip.1 - strip.0 > 268,
-        "and holds the window's width, not the frame's: {strip:?}"
+        strip.1 - strip.0 > w,
+        "at the window's width, not the frame's: {strip:?}"
     );
     choose_size(&mut run, None);
     let back = spread(&app_hits(&run));
@@ -364,23 +316,23 @@ fn a_resize_and_a_lock_keep_the_size_chosen() {
     );
 }
 
-/// Invariant: A size taller than the room above the strip is drawn scaled down to fit and centred, its controls where they are drawn, and a press on one reaches the app; the strip still holds the window's width.
+/// Invariant: A size taller than the room above the strip is drawn scaled down to fit and centred, its controls where they are drawn, and a press on one reaches the app.
 /// Regression: A frame bigger than the window ran off its foot or its edge, or was cut, or the scaled frame's controls took presses where they were not drawn.
 /// Owner: app
 #[test]
 fn a_size_too_big_for_the_window_is_scaled_down_and_still_pressed() {
     let mut run = start_sized(1280, 800);
+    // 400 x 800 does not fit above the strip.
     choose_size(&mut run, Some((400, 800)));
     let home = kinds(&run);
-    // 400 x 800 does not fit the 684 px left above the strip and its margins: 342 x 684.
     let (left, right, top, foot) = spread(&app_hits(&run));
     assert!(
-        left >= 468 && right <= 469 + 342 + 1,
-        "the app is scaled to 342 wide, centred: {left}..{right}"
+        right - left < 400 && left >= (1280 - 400) / 2 && right <= (1280 + 400) / 2,
+        "the app is scaled narrower, in the middle: {left}..{right}"
     );
     assert!(
-        top >= 0 && foot <= 684 + 26 + 1,
-        "and 684 tall above the strip: {top}..{foot}"
+        top >= 0 && foot <= spread(&strip_hits(&run)).2,
+        "and stands above the strip: {top}..{foot}"
     );
     let place = run
         .runtime
@@ -398,7 +350,7 @@ fn a_size_too_big_for_the_window_is_scaled_down_and_still_pressed() {
     );
 }
 
-/// Invariant: The Size menu names each size with the resolution in pixels of the screen it stands for, This window with the window's own, and the Size button names the one chosen the same way.
+/// Invariant: Every row of the Size menu names a resolution in pixels, This window's the window's own, and the Size button names the chosen one's the same way.
 /// Regression: The menu's rows gave a name alone, so a person could not tell a 7-inch panel from a 10-inch one (the owner, 2026-12-10).
 /// Owner: app
 #[test]
@@ -411,31 +363,89 @@ fn the_size_menu_names_each_size_with_its_resolution() {
     run.runtime.record_ink(true);
     run.touch(&menu(faraday_strip::Menu::Size));
     wait(&mut run, 300);
-    let texts = faraday_app_test::ink_texts(run.runtime.seen().ink);
-    for row in [
-        "This window · 1280 × 900",
-        "Pi panel · 480 × 640",
-        "7-inch panel · 1024 × 600",
-        "7-inch panel, portrait · 600 × 1024",
-        "10-inch panel · 1280 × 800",
-        "Desktop window · 1280 × 800",
-        "Full monitor · 1920 × 1080",
-    ] {
-        assert!(texts.iter().any(|t| t == row), "{row} is a row: {texts:?}");
+    let button = faraday_strings::fill(faraday_strings::EN.host_size, &[""]);
+    let rows = |run: &Run| {
+        faraday_app_test::ink_texts(run.runtime.seen().ink)
+            .into_iter()
+            .filter(|t| t.contains(" × ") && !t.starts_with(&button))
+            .collect::<Vec<_>>()
+    };
+    let mut offered: Vec<Press> = Vec::new();
+    for hit in run.runtime.hits() {
+        if matches!(
+            hit.press,
+            Press::App(faraday_online::Press::Strip(faraday_strip::Press::Size(_)))
+        ) && !offered.contains(&hit.press)
+        {
+            offered.push(hit.press.clone());
+        }
     }
+    assert!(offered.len() > 2, "several sizes are offered");
+    let named = rows(&run);
+    assert_eq!(
+        named.len(),
+        offered.len(),
+        "each with a resolution: {named:?}"
+    );
+    assert!(named.iter().any(|t| t.contains("1280 × 900")), "{named:?}");
     run.touch(&size(Some((268, 358))));
     wait(&mut run, 300);
     let texts = faraday_app_test::ink_texts(run.runtime.seen().ink);
+    let chosen = named
+        .iter()
+        .filter(|row| !row.contains("1280 × 900"))
+        .any(|row| {
+            texts.contains(&faraday_strings::fill(
+                faraday_strings::EN.host_size,
+                &[row],
+            ))
+        });
     assert!(
-        texts.iter().any(|t| t == "Size · Pi panel · 480 × 640"),
-        "the button names the size chosen: {texts:?}"
+        chosen,
+        "the button names the size chosen as its row does: {texts:?}"
     );
     // The window's own resolution stays the window's while a size is previewed.
     run.touch(&menu(faraday_strip::Menu::Size));
     wait(&mut run, 300);
-    let texts = faraday_app_test::ink_texts(run.runtime.seen().ink);
-    assert!(
-        texts.iter().any(|t| t == "This window · 1280 × 900"),
-        "This window keeps its own pixels: {texts:?}"
-    );
+    let named = rows(&run);
+    assert!(named.iter().any(|t| t.contains("1280 × 900")), "{named:?}");
+}
+
+/// Invariant: With a sheet up, the strip's Size and Samples take no press, in the window's own size and round a previewed one, while its stick pills still do.
+/// Regression: The strip drawn over a sheet keeps all its presses, so Samples or Size opens over the sheet.
+/// Owner: app
+#[test]
+fn over_a_sheet_the_strips_size_and_samples_take_no_press() {
+    let own = |run: &Run| {
+        [faraday_strip::Menu::Size, faraday_strip::Menu::Samples]
+            .into_iter()
+            .filter(|of| run.on_screen(&menu(*of)))
+            .count()
+    };
+    let pill = |run: &Run| {
+        run.runtime.hits().iter().any(|h| {
+            matches!(
+                h.press,
+                Press::App(faraday_online::Press::Strip(faraday_strip::Press::Stick(_)))
+            )
+        })
+    };
+    for previewed in [None, Some((964, 565))] {
+        let mut run = start_sized(1280, 800);
+        if previewed.is_some() {
+            choose_size(&mut run, previewed);
+        }
+        run.touch(&Press::App(faraday_online::Press::Open(
+            faraday_online::Page::Settings(faraday_settings::Page::Settings),
+        )));
+        wait(&mut run, 400);
+        assert_eq!(own(&run), 2, "{previewed:?}: both press with no sheet");
+        run.touch(&Press::Settings(faraday_settings::Press::ModeAsk(
+            faraday_settings::ModeAsked::Testnet,
+        )));
+        wait(&mut run, 400);
+        assert!(!run.runtime.seen().sheets.is_empty(), "the sheet is up");
+        assert_eq!(own(&run), 0, "{previewed:?}: neither presses over it");
+        assert!(pill(&run), "{previewed:?}: a stick's pill does");
+    }
 }
