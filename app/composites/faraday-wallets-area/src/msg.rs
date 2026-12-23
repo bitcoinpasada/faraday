@@ -90,6 +90,8 @@ pub enum Msg {
     SpendCode(bool, faraday_port::bytes::Bytes),
     /// Add a key, opened for Spend from a backup, has its seed: its page opens again.
     SpendCame(faraday_restore::Fingerprint),
+    /// The codex32 string a backup's round asked for is kept with its key: the round goes on.
+    StringKept,
     /// Spend from a backup asks Add a key or the seeds sheet for a seed or its passphrase.
     SpendAsks(faraday_spend_backup::Ask),
     /// The scan sheet's Type the words: the child that asked for the scan goes on to it.
@@ -632,6 +634,8 @@ pub enum Out {
     /// Add a key opens, on this key form's code where one is told: a backup's round types back what
     /// its copy lacks.
     AddKey(Option<u8>),
+    /// Add a key opens for the one codex32 string a backup's round lacks, its key loaded.
+    TypeString(faraday_kernel::session::WantedString),
     /// The vaults' sheet of the seeds they keep with no passphrase, over the page shown, for this
     /// wallet: the chart's Load with a passphrase (F62).
     VaultSeeds(faraday_kernel::WalletId),

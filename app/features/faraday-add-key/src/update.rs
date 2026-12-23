@@ -69,6 +69,7 @@ impl Feature for Feat {
             Msg::SeedCode(code) => crate::add::seed_code(state, code, cx),
             Msg::Pasted(ticket, answer) => crate::sample::pasted(state, ticket, answer, cx),
             Msg::Added(done) => added(state, done, cx),
+            Msg::StringTaken(taken) => crate::wanted::taken(state, taken),
             Msg::File(id) => {
                 let ticket = state.filing.begin();
                 Effects::none().change(ReadFile(id), ticket, |ticket, done| {
@@ -189,6 +190,7 @@ impl Feature for Feat {
             | Msg::File(_)
             | Msg::FileRead(..)
             | Msg::Added(_)
+            | Msg::StringTaken(_)
             | Msg::VaultKey { .. } => None,
         }
     }

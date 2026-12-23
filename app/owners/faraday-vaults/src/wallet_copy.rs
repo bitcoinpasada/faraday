@@ -11,8 +11,8 @@ use faraday_kernel::session::WalletView;
 use faraday_kernel::shared::Changed;
 use faraday_kernel::vaults::{
     self, Bars, CopyAsk, CopyStop, CopyVault, Known, KnownRecord, Name, Need, Part, Planned,
-    PutRefusal, ShareText, Unread, VaultRecord, WalletCopied, WalletCopy, goes, read_vault,
-    share_digest, vault_bars, vault_holds, vault_needs, vault_others, wallet_same,
+    PutRefusal, ShareText, Unread, VaultRecord, WalletCopied, WalletCopy, fingerprint, goes,
+    read_vault, share_digest, vault_bars, vault_holds, vault_needs, vault_others, wallet_same,
 };
 use faraday_kernel::{Ctx, Effects};
 use faraday_keys::vault::{RecordView, Staged, VaultId, codex32_share_header};
@@ -149,11 +149,6 @@ impl Copy<'_> {
             .flat_map(|(_, fields)| fields.iter().copied())
             .collect()
     }
-}
-
-/// A fingerprint as the plan writes it, read.
-fn fingerprint(text: &Text) -> Option<Fingerprint> {
-    faraday_crypto::hex::decode_exact(text.get(..8)?).map(Fingerprint)
 }
 
 /// The text Faraday makes of a wallet it read, never the bytes the record held.

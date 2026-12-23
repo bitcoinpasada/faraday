@@ -22,6 +22,7 @@ use crate::kind::Kind;
 use crate::live::Purpose;
 use crate::make::{Entry, MakeWhy};
 use crate::plan::Target;
+use crate::round_copy::FromCopy;
 use crate::sticks::{Lack, Problem};
 use crate::{Answer, BackupFlow, KeepPress, Press, Refusal, Said, Step};
 use faraday_present::lock_read::Wiped;
@@ -809,22 +810,16 @@ impl BackupFlow {
             blocks.push(self.entry_field(Entry::Name, s.vaults_owner_name));
         }
         blocks.extend(self.make_why_line(s));
-        blocks.extend(self.from_copy_button(s));
+        blocks.extend(self.from_copy_button(view, s));
         blocks
     }
 
     /// The way to type back what the last copy stopped for: the key, or one codex32 string by its
     /// letter.
-    fn from_copy_button<'s>(&self, s: &Strings) -> Option<Block<'s, P>> {
-        self.from_copy()?;
-        let label = match &self.live.make_why {
-            Some(MakeWhy::Copy(why)) => match **why {
-                CopyStop::NotHere(Part::String(_, j)) => {
-                    Text::fill(s.c32_round_type, &[&string_letter(j)])
-                }
-                _ => Text::of(s.backup_flow_add_from_copy),
-            },
-            _ => return None,
+    fn from_copy_button<'s>(&self, view: &View<'_>, s: &Strings) -> Option<Block<'s, P>> {
+        let label = match self.from_copy(view)? {
+            FromCopy::String(w) => Text::fill(s.c32_round_type, &[&w.letter()]),
+            FromCopy::Key(_) => Text::of(s.backup_flow_add_from_copy),
         };
         Some(Block::Buttons(vec![button(
             Shown::made(label),
@@ -858,17 +853,18 @@ impl BackupFlow {
             let seed = part.and_then(|w| w.shape.seeds.get(i));
             seed.map(|x| x.name.clone()).unwrap_or_default()
         };
+        let set = |i, j| self.wanted(i, j).map(|w| w.identifier).unwrap_or_default();
         match stop {
             // Seeds to ask about open the sheet that asks (`keep_line`).
             CopyStop::Locked(_) | CopyStop::Asks(_) => Text::of(s.backup_flow_unlock_first),
             CopyStop::NotHere(Part::String(i, j)) => {
-                Text::fill(s.c32_round_not_here, &[&string_letter(*j), &seed(*i)])
+                Text::fill(s.c32_round_not_here, &[&string_letter(*j), &set(*i, *j)])
             }
             CopyStop::NotHere(part) => {
                 Text::fill(s.backup_flow_on_paper_only, &[&self.named_part(s, *part)])
             }
             CopyStop::Unread(Part::String(i, j), Unread::FewStrings) => {
-                Text::fill(s.c32_round_unproved, &[&string_letter(*j), &seed(*i)])
+                Text::fill(s.c32_round_unproved, &[&string_letter(*j), &set(*i, *j)])
             }
             CopyStop::Unread(Part::String(i, _), Unread::NoKey) => {
                 Text::fill(s.c32_round_no_key, &[&seed(*i)])

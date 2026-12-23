@@ -12,6 +12,7 @@ use crate::gone::OnStick;
 use crate::holds::{HOLDS, Holds};
 use crate::kept::{KEPT, Kept};
 use crate::kind::Kind;
+use crate::round_copy::FromCopy;
 use crate::sealings::SealedFile;
 use crate::{BackupFlow, Out, Own, Said, Step};
 
@@ -553,10 +554,16 @@ impl BackupFlow {
             };
         }
         if matches!(m, Own::FromCopy) {
-            return match self.from_copy() {
-                Some(form) => fx.out(Out::AddKey(form.map(faraday_forms::Form::code))),
+            return match self.from_copy(&cx.view) {
+                Some(FromCopy::Key(form)) => {
+                    fx.out(Out::AddKey(form.map(faraday_forms::Form::code)))
+                }
+                Some(FromCopy::String(string)) => fx.out(Out::TypeString(string)),
                 None => fx,
             };
+        }
+        if matches!(m, Own::StringKept) {
+            return self.string_kept();
         }
         if let Own::Plan(to) = m {
             let was = self.step;
@@ -704,6 +711,7 @@ impl BackupFlow {
             | Own::Plan(_)
             | Own::BackUpBegun { .. }
             | Own::FromCopy
+            | Own::StringKept
             | Own::Deleted { .. }
             | Own::Emptied { .. }
             | Own::Room { .. }
@@ -865,6 +873,7 @@ fn gated(m: &Own) -> Gated {
         | Own::Create(_)
         | Own::NoPassphrase(_)
         | Own::FromCopy
+        | Own::StringKept
         | Own::AddPlace
         | Own::RemovePlace(_)
         | Own::Destroyed(_)

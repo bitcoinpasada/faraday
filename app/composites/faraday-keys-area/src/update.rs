@@ -609,6 +609,14 @@ impl Feature for Keys {
                 let form = Msg::AddKey(faraday_add_key::Msg::Form(code));
                 opened.and(Self::update(state, form, cx))
             }),
+            Msg::TypeString(string) => when(built::ADD_KEY, || {
+                let begun = faraday_add_key::Begin::for_string(string);
+                // quiet: a begin and a form chosen ask nothing of the composite.
+                let _ = route::<AddKey>(&mut state.add_key, faraday_add_key::Msg::Begin(begun), cx);
+                let form = faraday_add_key::Msg::FormKept(faraday_forms::Form::Codex32.code());
+                let _ = route::<AddKey>(&mut state.add_key, form, cx);
+                Effects::none().out(Out::Open(Page::Entry))
+            }),
             Msg::AddKeyForTool => when(built::ADD_KEY, || {
                 // What was typed for a slot or a spend stays with it only while it is what the
                 // page is open for.
@@ -750,6 +758,7 @@ impl Feature for Keys {
             | Msg::SpendPart(..)
             | Msg::SlotPart(..)
             | Msg::AddKeyOn(_)
+            | Msg::TypeString(_)
             | Msg::PartScanned(..)
             | Msg::SeedScanned(_)
             | Msg::KruxScanned(_)
@@ -1084,6 +1093,7 @@ pub(crate) fn add_key_out(out: faraday_add_key::Out) -> Route<Msg, Out> {
         A::Krux(from) => Route::To(Msg::OpenKrux(crate::KruxFor::AddKey, from)),
         A::Unlock(file, name) => Route::Up(Out::Unlock(file, name)),
         A::Vaults => Route::Up(Out::Vaults),
+        A::StringKept => Route::Up(Out::StringKept),
         A::Seed(code) => Route::Up(Out::EntrySeed(code)),
         // A key added, or taken as given where it was loaded already, ends Add a key as `main`
         // left it for Wallets (the parent says where the key stands).

@@ -5,7 +5,7 @@
 
 use faraday_bip::policy::WalletId;
 use faraday_forms::Form;
-use faraday_kernel::session::{FileKind, ReadFile};
+use faraday_kernel::session::{FileKind, ReadFile, WantedString};
 use faraday_kernel::vaults::{CopyAsk, CopyStop, CopyVault, Part, WalletCopied, WalletCopy};
 use faraday_kernel::{Ctx, FileId, FlowFx, FlowMsg, Public, Ticket, View, plain_at_lock};
 use faraday_port::bytes::Bytes;
@@ -25,6 +25,14 @@ pub struct Described {
 }
 
 plain_at_lock!(Described);
+
+/// What Add a key is opened for from the round's Make card.
+pub(crate) enum FromCopy {
+    /// A key, on this form where one is told.
+    Key(Option<Form>),
+    /// One codex32 string of a key loaded.
+    String(WantedString),
+}
 
 /// The public wallet files of the inbox and the outbox.
 fn wallet_files(view: &View<'_>) -> Vec<FileId> {
@@ -144,20 +152,53 @@ impl BackupFlow {
         }
     }
 
-    /// The way in that types back what the last copy stopped for: Add a key, on its codex32 form
-    /// for a string; `None` where nothing on paper is what it lacks.
-    pub(crate) fn from_copy(&self) -> Option<Option<Form>> {
+    /// The way in that types back what the last copy stopped for: Add a key, on its codex32 form for
+    /// a string, and for that string alone where its key is loaded, as a key loaded already is not
+    /// added again; `None` where nothing on paper is what it lacks.
+    pub(crate) fn from_copy(&self, view: &View<'_>) -> Option<FromCopy> {
         let Some(MakeWhy::Copy(stop)) = &self.live.make_why else {
             return None;
         };
         match **stop {
-            CopyStop::NotHere(Part::String(..)) | CopyStop::Unread(Part::String(..), _) => {
-                Some(Some(Form::Codex32))
+            CopyStop::NotHere(Part::String(i, j)) | CopyStop::Unread(Part::String(i, j), _) => {
+                let string = self.wanted(i, j);
+                let loaded = |w: &WantedString| view.session.keys().find(w.key).is_some();
+                Some(match string.filter(loaded) {
+                    Some(string) => FromCopy::String(string),
+                    None => FromCopy::Key(Some(Form::Codex32)),
+                })
             }
             CopyStop::OnPaper(_)
             | CopyStop::NotHere(Part::Passphrase(_))
-            | CopyStop::Unread(Part::Passphrase(_) | Part::Seed(_), _) => Some(None),
+            | CopyStop::Unread(Part::Passphrase(_) | Part::Seed(_), _) => Some(FromCopy::Key(None)),
             _ => None,
+        }
+    }
+
+    /// String `j` of seed `i`'s codex32 set, as the plan has it.
+    pub(crate) fn wanted(&self, i: usize, j: usize) -> Option<WantedString> {
+        let part = self.wallet.as_ref()?;
+        let answers = part.answers()?;
+        let set = answers.c32(i)?;
+        let letter = |j: usize| faraday_plan::codex32::CHARSET.get(j).copied();
+        Some(WantedString {
+            key: faraday_kernel::vaults::fingerprint(&part.shape.seeds.get(i)?.name)?,
+            threshold: set.k,
+            identifier: Text::from_utf8_lossy(&set.identifier),
+            length: set.length,
+            unknown: set.unknown,
+            indices: set.indices.iter().filter_map(|&j| letter(j)).collect(),
+            index: letter(j)?,
+        })
+    }
+
+    /// The string typed for the copy is kept with its key: the copy goes on, where the round still
+    /// stands at it.
+    pub(crate) fn string_kept(&mut self) -> FlowFx<BackupFlow> {
+        if self.step == Step::Make && self.adding && !self.live.wait.live() {
+            self.copy_wallet()
+        } else {
+            FlowFx::<BackupFlow>::none()
         }
     }
 

@@ -20,8 +20,8 @@ mod wallet_copy;
 
 pub use amounts::{AMOUNTS_CAP, Amounts, SignedAmounts};
 pub use held::{
-    Known, KnownRecord, Name, SetName, Unread, VaultRecord, read_vault, share_digest, vault_holds,
-    vault_others, wallet_same,
+    Known, KnownRecord, Name, SetName, Unread, VaultRecord, fingerprint, read_vault, share_digest,
+    vault_holds, vault_others, wallet_same,
 };
 pub use needs::{
     Barred, Bars, Gap, Need, Part, Planned, Stays, first_barred, first_missing, goes,

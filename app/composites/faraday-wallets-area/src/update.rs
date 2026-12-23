@@ -213,6 +213,11 @@ impl Feature for Wallets {
                 Self::update(state, Msg::SpendBackup(FlowMsg::Own(own)), cx)
                     .out(Out::Open(Page::SpendBackup))
             }
+            Msg::StringKept => {
+                let own = faraday_backup_flow::Own::StringKept;
+                Self::update(state, Msg::BackupFlow(FlowMsg::Own(own)), cx)
+                    .out(Out::Open(Page::BackupFlow))
+            }
             Msg::SpendAsks(ask) => spend_asks(state, ask, cx),
             Msg::TypeWords => match state.asked.scanned() {
                 Some(Asker::SpendBackup) => {
@@ -569,6 +574,7 @@ impl Feature for Wallets {
             | Msg::SpendWords(_)
             | Msg::SpendCode(..)
             | Msg::SpendCame(_)
+            | Msg::StringKept
             | Msg::SpendAsks(_)
             | Msg::TypeWords
             | Msg::SlotTook(_)
@@ -1380,6 +1386,7 @@ pub(crate) fn backup_flow_out(out: faraday_backup_flow::Out) -> Route<Msg, Out> 
         // The Make card needs the time checked this power-on: Set the time is the device's.
         B::SetTime => Route::Up(Out::SetTime),
         B::AddKey(form) => Route::Up(Out::AddKey(form)),
+        B::TypeString(string) => Route::Up(Out::TypeString(string)),
         // Secure Boot keys are the Secure Boot feature's to make, which the keys area holds.
         B::MakeSecureBoot { by, owner } => Route::Up(Out::MakeSecureBoot { by, owner }),
         // The wallet's flow is past its lock: Back up keeps the marks it carried.

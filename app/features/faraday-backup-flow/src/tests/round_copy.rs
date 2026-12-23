@@ -24,6 +24,7 @@ fn at_the_copy() -> (BackupFlow, TestView) {
     let (_, id) = faraday_testkit::open_vault_of(Vec::new()).expect("a vault");
     let view = TestView::device()
         .with_selftest_passed()
+        .with_key(faraday_testkit::test_seeds()[0])
         .with_inbox_file("wallet.txt", FileKind::Wallet);
     let holds = vec![What::Seed(0), What::Seed(1), What::Wallet];
     let to = answers(vault_holding(holds));
@@ -153,27 +154,57 @@ fn a_seeds_set_is_asked_about_and_the_answer_goes_with_the_copy() {
     assert_eq!(copy_of(change).asked, vec![(fp, vec![field])]);
 }
 
-/// Invariant: A copy that stops for a seed kept only on paper opens Add a key to type it back, one that stops for a codex32 string opens it on the codex32 form, and one that stops for anything else offers no such way.
+/// Where Add a key is opened from the card on which the copy stopped as `why`.
+fn typed_back(f: &mut BackupFlow, view: &TestView, why: CopyStop) -> Option<crate::Out> {
+    let (_, reply) = asked(f.forward(&view.ctx()).expect("Copy the key goes"));
+    let _ = answer(f, view, reply, Err(why));
+    let mut outs = seen(f.own(Own::FromCopy, &view.ctx())).outs;
+    outs.pop()
+}
+
+/// Invariant: A copy that stops for a seed kept only on paper opens Add a key to type it back, one that stops for a codex32 string of a key not loaded opens it on the codex32 form, and one that stops for anything else offers no such way.
 /// Regression: The card named what was missing and gave no way to it.
 /// Owner: app
 #[test]
 fn what_the_copy_lacks_is_typed_back_from_its_copy() {
+    use crate::Out;
+    let codex32 = faraday_forms::Form::Codex32.code();
     let (mut f, view) = at_the_copy();
-    for (why, opens) in [
-        (CopyStop::OnPaper(1), Some(None)),
-        (
-            CopyStop::NotHere(Part::String(0, 24)),
-            Some(Some(faraday_forms::Form::Codex32.code())),
-        ),
-        (CopyStop::Locked(0), None),
-    ] {
-        let (_, reply) = asked(f.forward(&view.ctx()).expect("Copy the key goes"));
-        let _ = answer(&mut f, &view, reply, Err(why));
-        let outs = seen(f.own(Own::FromCopy, &view.ctx())).outs;
-        let opened = outs.iter().find_map(|o| match o {
-            crate::Out::AddKey(form) => Some(*form),
-            _ => None,
-        });
-        assert_eq!(opened, opens);
-    }
+    let paper = typed_back(&mut f, &view, CopyStop::OnPaper(1));
+    assert!(matches!(paper, Some(Out::AddKey(None))));
+    let string = typed_back(&mut f, &view, CopyStop::NotHere(Part::String(0, 24)));
+    assert!(matches!(string, Some(Out::AddKey(Some(form))) if form == codex32));
+    assert!(typed_back(&mut f, &view, CopyStop::Locked(0)).is_none());
+}
+
+/// Invariant: Where the key of the codex32 string the copy lacks is loaded, Add a key is opened for that string alone, as the plan has its set, and once it is kept the copy is asked for again.
+/// Regression: Add a key opened for a whole set, which it refused as a key loaded already, and the copy stopped for the same string for ever.
+/// Owner: app
+#[test]
+fn a_string_of_a_key_loaded_is_asked_for_alone_and_the_copy_goes_on() {
+    let (mut f, view) = at_the_copy();
+    let key = view.ctx().view.session.keys().info(0).map(|k| k.fingerprint);
+    let key = key.expect("a key");
+    let part = f.wallet.as_mut().expect("a wallet's flow");
+    part.shape.seeds[0].name = faraday_keys::fp_text(key);
+    let mut plan = part.answers().expect("a plan");
+    plan.codex32 = vec![faraday_plan::codex32::C32 {
+        seed: 0,
+        k: 2,
+        length: 48,
+        indices: vec![29, 24, 13],
+        identifier: *b"name",
+        unknown: 0,
+    }];
+    part.answers = plan.to_text();
+    let stop = CopyStop::NotHere(Part::String(0, 13));
+    let Some(crate::Out::TypeString(w)) = typed_back(&mut f, &view, stop) else {
+        panic!("the string is asked for alone")
+    };
+    let letter = |j: usize| faraday_plan::codex32::CHARSET[j];
+    assert_eq!((w.key, w.threshold, w.length), (key, 2, 48));
+    assert_eq!((w.identifier.as_str(), w.index), ("name", letter(13)));
+    assert_eq!(w.indices, [29, 24, 13].map(letter));
+    let (change, _) = asked(f.own(Own::StringKept, &view.ctx()));
+    assert_eq!(copy_of(change).vaults.len(), 1);
 }

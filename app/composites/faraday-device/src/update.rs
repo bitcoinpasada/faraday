@@ -1028,6 +1028,8 @@ pub(crate) fn keys_out(out: faraday_keys_area::Out) -> Route<Msg, Out> {
         K::SpendTook(added) => Route::To(Msg::Wallets(faraday_wallets_area::Msg::SpendCame(
             added.fingerprint,
         ))),
+        // Add a key's string for a backup's round goes back to its card.
+        K::StringKept => Route::To(Msg::Wallets(faraday_wallets_area::Msg::StringKept)),
         // A seed Add a key's own Scan read: the seed sheet, over its page.
         K::EntrySeed(code) => Route::To(Msg::Wallets(faraday_wallets_area::Msg::EntrySeed(code))),
         // Add a key, opened by a share read on a slot's Scan of Make a new wallet, loaded the key
@@ -1141,6 +1143,7 @@ pub(crate) fn wallets_out(out: faraday_wallets_area::Out) -> Route<Msg, Out> {
         W::Guide(key) => Route::To(Msg::GuideAt(key)),
         // The wallet card's Set the time: the card is shown again once it is left (F63's way).
         W::SetTime => Route::Up(Out::Top(Top::SetTimeAndBack)),
+        W::TypeString(string) => Route::To(Msg::Keys(faraday_keys_area::Msg::TypeString(string))),
         W::AddKey(form) => Route::To(Msg::Keys(form.map_or(
             faraday_keys_area::Msg::AddKeyForTool,
             faraday_keys_area::Msg::AddKeyOn,

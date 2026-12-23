@@ -88,6 +88,8 @@ pub enum Own {
     NoPassphrase(usize),
     /// What the round's copy stopped for is typed back from its copy on paper: Add a key opens.
     FromCopy,
+    /// The string Add a key was opened for is kept with its key: the copy goes on.
+    StringKept,
     /// A key typed in the passphrase field, from the route the runtime sends keys through (04
     /// §12.6.7): the character is the passphrase's, so the variant is withheld from the log.
     #[withheld]
@@ -329,6 +331,9 @@ pub enum Out {
     /// Add a key opens to type back what the round's copy lacks, on this key form's code where one
     /// is told (`faraday_forms::Form::code`).
     AddKey(Option<u8>),
+    /// Add a key opens for the one codex32 string the round's copy lacks, whose key is loaded; it
+    /// comes back as [`Own::StringKept`].
+    TypeString(faraday_kernel::session::WantedString),
     /// Show the open vault of this file of Files, by the name it shows.
     ShowVault(FileId, Text),
     /// The Make card needs the time checked this power-on: Set the time is shown.

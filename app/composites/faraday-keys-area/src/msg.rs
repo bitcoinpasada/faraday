@@ -173,6 +173,9 @@ pub enum Msg {
     /// Add a key for itself on the form of this code, from a page outside this area: a codex32
     /// worksheet under way is kept, as it handed nothing over.
     AddKeyOn(u8),
+    /// A backup's round after its lock asks for one codex32 string of a key loaded: Add a key opens
+    /// on its codex32 form for it, and it goes back as `Out::StringKept`.
+    TypeString(faraday_kernel::session::WantedString),
     /// Add a key's own Scan, or New key's, read a part of a key, with its form's code.
     #[withheld]
     PartScanned(u8, SecretText),
@@ -366,6 +369,8 @@ pub enum Out {
     Stick,
     /// Add a key, begun for Spend from a backup, has its seed.
     SpendTook(faraday_add_key::Added),
+    /// Add a key, begun for the string a backup's round asked for, has it kept with its key.
+    StringKept,
     /// The worksheet begun for Make a new wallet loaded the key its set makes: the set's plain
     /// facts, for the wallet's slot.
     Codex32Made(faraday_codex_shares::Locked),
