@@ -327,7 +327,10 @@ own row, in the order the person chooses, and unlocks nothing by itself
   proved, and the stick the file was pressed from goes back to a new vault
   beside its files) and offers **A new vault beside it** (the plan's vault becomes new, written beside that
   file at step 6) or **Use another stick** (back to step 2 for that
-  place, which locks first when a vault is already open).
+  place, which locks first when a vault is already open);
+  in the round after the lock (§15.8) it offers neither, since the plan would
+  forget a vault that is sealed and on its sticks: a vault the round adds comes
+  off the plan again on the board.
 
 ### 4.4 Make the key
 

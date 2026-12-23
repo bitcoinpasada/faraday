@@ -195,6 +195,25 @@ fn a_vault_added_after_the_lock_starts_the_round() {
     assert_eq!(sticks, vec![true, false]);
 }
 
+/// Invariant: In the round after the lock, I do not have its passphrase on a vault that is sealed and on its stick offers no new vault beside it and no other stick: pressed all the same, the plan, its sticks and the step stay as they are.
+/// Regression: Use another stick in the round made the plan forget the vault it had sealed and written, and sent a locked backup back to its sticks.
+/// Owner: app
+#[test]
+fn a_sealed_vault_without_its_passphrase_stays_in_the_plan() {
+    let mut f = written(past_the_lock(|_| ()));
+    let mut map = at_lock();
+    map.push((At::Stick(1, 0), vec![What::VaultStick(1)]));
+    map.push((At::Vault(1), vec![What::Seed(0)]));
+    assert!(change(&mut f, map).is_empty());
+    let kept = (f.plan.clone(), f.slots.clone());
+    f.no_passphrase(0);
+    assert!(!f.without_passphrase(0));
+    f.another_stick(0);
+    f.new_beside(0);
+    assert!(f.plan == kept.0 && f.slots == kept.1);
+    assert!(f.step == Step::Vaults && f.adding);
+}
+
 /// Invariant: A vault given another seed after the lock is to be filled again, and its stick already written counts as not written.
 /// Regression: The stick stayed written with the vault as it was, so the backup ended without the seed the plan shows in it.
 /// Owner: app

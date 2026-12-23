@@ -12,6 +12,7 @@ mod backup_copy_gone;
 #[cfg(test)]
 mod backup_flow_made;
 mod backup_flow_make;
+mod backup_flow_no_passphrase;
 #[cfg(test)]
 mod backup_flow_way_in;
 #[cfg(test)]

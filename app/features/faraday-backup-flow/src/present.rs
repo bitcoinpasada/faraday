@@ -678,7 +678,7 @@ impl BackupFlow {
                     Words::of(s, view.facts.medium).noun(),
                     s,
                 )),
-                UnlockAnswer::Opened | UnlockAnswer::Ended => None,
+                UnlockAnswer::Opened | UnlockAnswer::Ended | UnlockAnswer::Another => None,
             },
             (_, Some((w, file))) if *w == v => Some(Text::fill(
                 s.backup_flow_not_this_vault,
@@ -724,28 +724,64 @@ impl BackupFlow {
                     no_pass(),
                 ]));
             }
-            (None, _) => {
-                let name = vault_name(s, v);
-                blocks.push(Block::Buttons(
-                    files
-                        .iter()
-                        .map(|(id, file)| {
-                            button(
-                                Shown::made(Text::fill(
-                                    s.backup_flow_use_file,
-                                    &[file.as_str(), name.as_str()],
-                                )),
-                                Style::Outlined,
-                                offer(Press::UseFile(v, *id)),
-                                false,
-                            )
-                        })
-                        .collect(),
-                ));
-            }
+            (None, _) => blocks.push(self.files_for(v, files, s, &offer)),
         }
         blocks.extend(lost);
+        if self.without_passphrase(v) {
+            let stick = Words::of(s, view.facts.medium).noun();
+            blocks.push(Block::Buttons(vec![
+                button(
+                    Shown::plain(s.backup_flow_new_vault_beside),
+                    Style::Outlined,
+                    offer(Press::BesideIt(v)),
+                    false,
+                ),
+                button(
+                    Shown::made(Text::fill(s.backup_flow_use_another, &[stick])),
+                    Style::Outlined,
+                    offer(Press::AnotherStick(v)),
+                    false,
+                ),
+            ]));
+            // The other files, for a vault the plan does not know yet.
+            let known = self.plan.vaults.get(v).is_some_and(|vp| vp.salt.is_some());
+            let tried = self.vault_file(v);
+            let rest: Vec<_> = files
+                .iter()
+                .filter(|(_, file)| Some(file) != tried)
+                .cloned()
+                .collect();
+            if tried.is_some() && !known && !rest.is_empty() {
+                blocks.push(self.files_for(v, &rest, s, &offer));
+            }
+        }
         blocks
+    }
+
+    /// **Use {file} for {vault}**, for each of `files`.
+    fn files_for<'s>(
+        &self,
+        v: usize,
+        files: &[(faraday_kernel::FileId, Text)],
+        s: &Strings,
+        offer: &impl Fn(Press) -> Offered<P>,
+    ) -> Block<'s, P> {
+        let name = vault_name(s, v);
+        let line =
+            |file: &Text| Text::fill(s.backup_flow_use_file, &[file.as_str(), name.as_str()]);
+        Block::Buttons(
+            files
+                .iter()
+                .map(|(id, file)| {
+                    button(
+                        Shown::made(line(file)),
+                        Style::Outlined,
+                        offer(Press::UseFile(v, *id)),
+                        false,
+                    )
+                })
+                .collect(),
+        )
     }
 
     /// The key as made or not (BACKUP-FLOW §4.4): made, the vaults it is in; at the step, a GPG

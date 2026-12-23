@@ -27,6 +27,8 @@ fn asked(n: u32, file: u32, passphrase: &str) -> Msg {
             file: FileId::minted(file),
             name: Text::of("a-2.kdbx"),
             passphrase: SecretText::of(passphrase),
+            known: None,
+            others: Vec::new(),
         })),
     )
 }

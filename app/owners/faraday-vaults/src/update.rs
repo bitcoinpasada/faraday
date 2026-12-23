@@ -1699,7 +1699,7 @@ fn opened_vault(
         Some(_) | None => fx,
     };
     // A backup flow asked for this file: it is told which vault is open.
-    let fx = fx.and(crate::flow_unlock::opened(state, from));
+    let fx = fx.and(crate::flow_unlock::opened(state, from, cx));
     match key_file {
         Some(key) => fx.change(faraday_kernel::session::RemoveFile(key), false, |_, _| {
             Msg::Removed
