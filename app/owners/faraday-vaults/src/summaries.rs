@@ -2,6 +2,7 @@
 //! `VaultSummary`, `vault/area.rs:3422`): written when a vault is made or unlocked, never read
 //! back from a secret. The kept-state encoding and the seal counts are the seal's.
 
+use faraday_kernel::vaults::VaultHolds;
 use faraday_kernel::{CarryName, CarryValue, Public};
 use faraday_text::Text;
 
@@ -32,6 +33,10 @@ pub struct Summary {
     /// The ids, in hex, of the wallets it holds or keeps a plan of, when last seen open: a plan
     /// of one kept in another vault records this vault's seals (VAULT §11).
     pub wallets: Vec<Text>,
+    /// What its file holds, as read when it was opened or sealed: a change let go is not in it.
+    pub contents: VaultHolds,
+    /// The SHA-256 of that file: another copy of the vault, newer or older, may hold other things.
+    pub contents_file: Option<[u8; 32]>,
 }
 
 impl Summary {
@@ -105,6 +110,20 @@ impl Summaries {
     pub(crate) fn wallets_are(&mut self, id: &[u8; 32], wallets: Vec<Text>) {
         if let Some(s) = self.0.iter_mut().find(|s| &s.id == id) {
             s.wallets = wallets;
+        }
+    }
+
+    /// The file of vault `id` whose SHA-256 is `file` holds `contents`; a vault with no summary
+    /// kept keeps nothing.
+    pub(crate) fn contents_are(
+        &mut self,
+        id: &[u8; 32],
+        file: Option<[u8; 32]>,
+        contents: VaultHolds,
+    ) {
+        if let Some(s) = self.0.iter_mut().find(|s| &s.id == id) {
+            s.contents = contents;
+            s.contents_file = file;
         }
     }
 

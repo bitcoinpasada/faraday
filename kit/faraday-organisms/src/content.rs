@@ -236,6 +236,9 @@ pub enum Block<'s, A> {
     /// A line of work that is not a job, with the share of it done (a stick being wiped). A job's
     /// busy line is the step-flow fill's or the product frame's, never a block (04 V27).
     Progress(ProgressLineModel<'s>),
+    /// A line of work that is not a job and has no count (a stick's files being written): in the
+    /// text's colour, the still progress indicator under it.
+    Working(Shown<'s>),
     /// A caution line.
     Caution(CautionModel<'s>),
     /// A bespoke organism: worksheet, chart, board, ways-in.
@@ -483,6 +486,7 @@ fn block<A: Pressed>(b: &Block<'_, A>, ui: &mut Ui<'_, A>, at: (f32, f32, f32)) 
         Block::ButtonsBy(m) => draw_items(&m.items, &m.rule, m.end, ui, at),
         Block::Wrapped(items) => faraday_molecules::buttons::draw_wrapped(items, ui, at),
         Block::Progress(m) => status::draw_progress_line(m, ui, at),
+        Block::Working(line) => status::draw_working(line, ui, at),
         Block::Hold(m) => faraday_atoms::hold::draw(m, ui, at),
         Block::Field(m) => faraday_atoms::field::draw(m, ui, at),
         Block::AddressField(m) => ui.address_field(m, at),

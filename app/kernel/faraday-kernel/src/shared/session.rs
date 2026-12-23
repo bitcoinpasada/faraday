@@ -379,6 +379,9 @@ pub struct Resuming {
     pub going: Going,
     /// The destination it stands under.
     pub tab: Tab,
+    /// Its row's own name, where it is a backup left on its own: whose it is ("Backup of Savings",
+    /// "GPG key"). None for a flow its kind names.
+    pub name: Option<Text>,
 }
 
 /// The destination a flow in progress stands under.
@@ -1706,7 +1709,8 @@ pub enum PublicFile {
     /// A signed message: the message, its address and its signature.
     SignedMessage,
     /// A wallet's public files: its descriptor, its record, its wallet file for another app, its
-    /// share: a file the reader reads as a wallet or a share and nothing else.
+    /// share: a file the reader reads as a wallet or a share and nothing else, or Bitcoin Core's
+    /// import file byte for byte as Faraday writes it.
     Wallet,
     /// An account key of a wallet (`[fingerprint/path]xpub`), or its signed BIP 129 key record: a
     /// file the reader reads as a public key and nothing else.

@@ -522,6 +522,7 @@ impl BackupFlow {
             } => return self.hashed(stick, name, bytes, sha, cx),
             Own::Wrote { stick, name, how } => return self.wrote(stick, name, how, cx),
             Own::ReadBack { stick, name, bytes } => return self.read_back(stick, name, bytes, cx),
+            Own::CodesBack { stick, name, read } => return self.codes_back(stick, name, read, cx),
             Own::BackChecked { stick, name, same } => {
                 return self.back_checked(stick, name, same, cx);
             }
@@ -730,6 +731,7 @@ impl BackupFlow {
             | Own::Hashed { .. }
             | Own::Wrote { .. }
             | Own::ReadBack { .. }
+            | Own::CodesBack { .. }
             | Own::BackChecked { .. }
             | Own::SaveBeside
             | Own::Released
@@ -764,6 +766,14 @@ impl BackupFlow {
             }
             Own::NoPassphrase(v) => {
                 self.no_passphrase(v);
+                Ok(Dropped::default())
+            }
+            Own::BesideIt(v) => {
+                self.new_beside(v);
+                Ok(Dropped::default())
+            }
+            Own::AnotherStick(v) => {
+                self.another_stick(v);
                 Ok(Dropped::default())
             }
             Own::Unlocked(v, answer) => {
@@ -878,6 +888,7 @@ fn gated(m: &Own) -> Gated {
         | Own::Hashed { .. }
         | Own::Wrote { .. }
         | Own::ReadBack { .. }
+        | Own::CodesBack { .. }
         | Own::BackChecked { .. }
         | Own::SaveBeside
         | Own::UseBoot(_)
@@ -907,6 +918,8 @@ fn gated(m: &Own) -> Gated {
         | Own::Unlock(_)
         | Own::Create(_)
         | Own::NoPassphrase(_)
+        | Own::BesideIt(_)
+        | Own::AnotherStick(_)
         | Own::FromCopy
         | Own::StringKept
         | Own::Board(_)

@@ -19,7 +19,7 @@ impl Feature for BackupsList {
         (state, Effects::none())
     }
 
-    fn update(state: &mut State, msg: Msg, _cx: &Ctx<'_>) -> Effects<Msg, Out> {
+    fn update(state: &mut State, msg: Msg, cx: &Ctx<'_>) -> Effects<Msg, Out> {
         match msg {
             Msg::Press(Press::Choose(at)) => {
                 state.area_mut().set_at(at);
@@ -33,6 +33,32 @@ impl Feature for BackupsList {
             Msg::Press(Press::Session(_)) => Effects::none(),
             Msg::Press(Press::Make) => Effects::none().out(Out::CreateWallet),
             Msg::Press(Press::Restore) => Effects::none().out(Out::RestoreWallet),
+            Msg::Press(Press::Open(wallet)) => Effects::none().out(Out::OpenWallet(wallet)),
+            Msg::Press(Press::BackUp(wallet)) => {
+                let shown = cx.view.session.wallet(wallet);
+                let part_way = shown.is_some_and(|w| cx.view.facts.backups.part_way(w));
+                Effects::none().out(Out::BackUp { wallet, part_way })
+            }
+            Msg::Press(Press::Place(wallet, at)) => {
+                let id = cx
+                    .view
+                    .session
+                    .wallet(wallet)
+                    .map(|w| w.policy.id().to_hex());
+                let kept = id
+                    .and_then(|id| state.read(&id))
+                    .is_some_and(|r| r.plan.is_some());
+                // The wallet's chart, on its card, has the place an open vault's plan keeps.
+                Effects::none().out(if kept {
+                    Out::OpenWallet(wallet)
+                } else {
+                    Out::Place(wallet, at)
+                })
+            }
+            Msg::Press(Press::Unlock(file, name)) => Effects::none().out(match file {
+                Some(file) => Out::Unlock(file, name),
+                None => Out::Vaults,
+            }),
         }
     }
 

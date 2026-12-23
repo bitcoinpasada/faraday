@@ -5,8 +5,8 @@ use faraday_atoms::hits::Shape;
 use faraday_atoms::{Glyph, Offered, Pressed, Shown, Ui, W};
 use faraday_text::Text;
 use faraday_tokens::dims::{
-    BODY_S, GAP, GAP_SMALL, GRID, ICON_SMALL, LABEL_L, NAV_ICON, PROGRESS_H, REFUSED_BAND_PAD,
-    STATUS_CHIP_H, STATUS_CHIP_PAD, TITLE_M,
+    BODY_M, BODY_S, GAP, GAP_SMALL, GRID, ICON_SMALL, LABEL_L, NAV_ICON, PROGRESS_H,
+    REFUSED_BAND_PAD, STATUS_CHIP_H, STATUS_CHIP_PAD, TITLE_M,
 };
 use faraday_tokens::palette::Role;
 
@@ -208,6 +208,21 @@ pub fn draw_progress_line<A: Pressed>(
 ) -> f32 {
     let busy = BusyModel::new(m.line.clone(), Some(m.done));
     draw_busy(&busy, ui, at)
+}
+
+/// Draws a line of work that is not a job and has no count from (x, y), `w` wide: what goes on, in
+/// the text's colour since it is a state and nothing to press, and the still progress indicator
+/// under it. Returns its height.
+pub fn draw_working<A: Pressed>(
+    line: &Shown<'_>,
+    ui: &mut Ui<'_, A>,
+    (x, y, w): (f32, f32, f32),
+) -> f32 {
+    let h = ui.showing(line, |ui| {
+        ui.wrap_as((x, y, w), BODY_M, Role::OnSurface, line.as_str())
+    });
+    ui.progress((x, y + h + GAP, w), None, None);
+    h + GAP + PROGRESS_H
 }
 
 /// The height of a refused press's line at `w` wide, drawn nowhere.

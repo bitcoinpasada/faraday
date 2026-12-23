@@ -777,7 +777,7 @@ pub static BLOCKS: &[Block] = &[
         secret: &[p("none: no secret leaves faraday-keys"), p("Only public keys and public text are read; nothing here holds a secret."), p("Nothing secret is held.")],
         limits: &[p("A threshold above the keys, a key repeated, a key with no origin outside a single-key template, and a miniscript that is not sane are refused."), p("A key expression's derivation must be /** or /<0;1>/*."), p("Multisig takes at most 15 keys.")],
         own_calls: &[p("Only BIP 341's H, or an extended key over H, counts as an unspendable internal key. Conservative, F132."), p("One text is written, with h for hardened. Neutral, F66."), p("A key origin's and a path's steps are read alike by every reader (`faraday_bip::origin`): BIP 380's hardened marks, `'` or `h` and never `H`, and Faraday's stricter digits, with no sign and no leading zero, each step below 2^31. Conservative."), w("no decision")],
-        screens: &["faraday-decode", "faraday-core-import", "faraday-wallets", "faraday-files-area", "faraday-restore", "faraday-create", "faraday-calculators", "faraday-addresses", "faraday-silent", "faraday-vault-contents", "faraday-seed-checks", "faraday-backup", "faraday-backup-flow", "faraday-boot-import", "faraday-device", "faraday-krux", "faraday-messages", "faraday-public-files", "faraday-scan", "faraday-seeds", "faraday-session", "faraday-spend", "faraday-spend-backup", "faraday-vanity", "faraday-vault-seal", "faraday-vaults", "faraday-ots-check", "faraday-transfer", "faraday-strip", "faraday-stick-visit", "faraday-starter"],
+        screens: &["faraday-decode", "faraday-core-import", "faraday-wallets", "faraday-wallets-area", "faraday-files-area", "faraday-restore", "faraday-create", "faraday-calculators", "faraday-addresses", "faraday-silent", "faraday-vault-contents", "faraday-seed-checks", "faraday-backup", "faraday-backup-flow", "faraday-boot-import", "faraday-device", "faraday-krux", "faraday-messages", "faraday-public-files", "faraday-scan", "faraday-seeds", "faraday-session", "faraday-spend", "faraday-spend-backup", "faraday-vanity", "faraday-vault-seal", "faraday-vaults", "faraday-ots-check", "faraday-transfer", "faraday-strip", "faraday-stick-visit", "faraday-starter"],
         from_step: &[],
     },
     Block {
@@ -1673,7 +1673,7 @@ pub static BLOCKS: &[Block] = &[
         secret: &[p("none: no secret leaves faraday-keys"), p("No secret is handled."), p("Nothing secret is held.")],
         limits: &[p("The digest shows integrity, not origin.")],
         own_calls: &[p("The digest is shown as the file's integrity, not as proof of who made it. Neutral."), w("no decision")],
-        screens: &["faraday-backup-flow", "faraday-files-area", "faraday-stick-visit", "faraday-vaults"],
+        screens: &["faraday-backup", "faraday-backup-flow", "faraday-files-area", "faraday-stick-visit", "faraday-vaults"],
         from_step: &[],
     },
     Block {

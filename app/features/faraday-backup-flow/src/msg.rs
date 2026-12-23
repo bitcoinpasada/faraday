@@ -7,7 +7,7 @@ use faraday_keys::vault::VaultId;
 use faraday_pass_field as pass;
 use faraday_port::bytes::Bytes;
 use faraday_port::event::Typed;
-use faraday_port::storage::StickId;
+use faraday_port::storage::{Codes, StickId};
 use faraday_present::Pressed;
 use faraday_text::Text;
 
@@ -76,6 +76,10 @@ pub enum Own {
     Unlock(usize),
     /// **I do not have its passphrase** on vault `v`'s row: the file tried for it is given up.
     NoPassphrase(usize),
+    /// **A new vault beside it**: vault `v` of the plan becomes a new one.
+    BesideIt(usize),
+    /// **Use another stick** for vault `v`: back to Bring in the sticks for its places.
+    AnotherStick(usize),
     /// What the round's copy stopped for is typed back from its copy on paper: Add a key opens.
     FromCopy,
     /// The string Add a key was opened for is kept with its key: the copy goes on.
@@ -228,6 +232,17 @@ pub enum Own {
         name: Text,
         /// Its bytes.
         bytes: Option<Bytes>,
+    },
+    /// A picture read back off the stick after its write, with what its codes hold; `None` where it did
+    /// not read.
+    #[withheld]
+    CodesBack {
+        /// The stick's id.
+        stick: Text,
+        /// The name it was written as.
+        name: Text,
+        /// Its bytes and its codes.
+        read: Option<Codes>,
     },
     /// The read back job's answer: whether the file read back is the one written.
     BackChecked {
@@ -429,6 +444,10 @@ pub enum Press {
     Unlock(usize),
     /// **I do not have its passphrase** on vault `v`'s row.
     NoPassphrase(usize),
+    /// **A new vault beside it** under vault `v`'s I do not have its passphrase.
+    BesideIt(usize),
+    /// **Use another stick** there.
+    AnotherStick(usize),
     /// **Add the key from its copy**, or **Type share D from its copy**.
     FromCopy,
     /// A key typed in the passphrase field, by the field's own route.
@@ -487,6 +506,8 @@ impl core::convert::From<Press> for Own {
             Press::Pass(p) => Own::Pass(p),
             Press::Unlock(v) => Own::Unlock(v),
             Press::NoPassphrase(v) => Own::NoPassphrase(v),
+            Press::BesideIt(v) => Own::BesideIt(v),
+            Press::AnotherStick(v) => Own::AnotherStick(v),
             Press::FromCopy => Own::FromCopy,
             Press::PassKey(t) => Own::Key(t),
             Press::Entry(e) => Own::Entry(e, None),

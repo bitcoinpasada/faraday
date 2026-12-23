@@ -9,7 +9,7 @@
 
 use faraday_bip::policy::WalletPolicy;
 use faraday_crypto::work::Compute;
-use faraday_kernel::vaults::VaultKey;
+use faraday_kernel::vaults::{KnownKey, VaultKey};
 use faraday_kernel::{Ctx, Effects, Job, JobKind, WalletId};
 use faraday_keys::job::KeysJob;
 use faraday_keys::vault::VaultId;
@@ -50,13 +50,21 @@ fn run(work: Work, c: &Compute) -> Msg {
         })
         .collect();
     let mut wallet_keys = Vec::new();
+    let mut seeds = Vec::new();
     let session = work.session;
     let keys = work
         .jobs
         .into_iter()
         .filter_map(|(record, job)| {
             let loaded = job.run(c);
-            let fingerprint = loaded.fingerprints().first().copied()?;
+            let (fingerprint, id, passphrase) = loaded.first_identity()?;
+            // A record that keeps no passphrase and loads with one takes it from another record:
+            // the vault alone does not give this key back, so its id is not said to be here.
+            let own = !(passphrase && bare.contains(&record));
+            seeds.push(KnownKey {
+                fingerprint: fingerprint.0,
+                id: own.then_some(id),
+            });
             wallet_keys.extend(
                 session
                     .iter()
@@ -70,7 +78,7 @@ fn run(work: Work, c: &Compute) -> Msg {
             })
         })
         .collect();
-    Msg::KeysRead(work.vault, work.version, keys, wallet_keys)
+    Msg::KeysRead(work.vault, work.version, (keys, seeds), wallet_keys)
 }
 
 /// The read of the next vault whose keys are not answered at its version, if none is out: after
@@ -94,12 +102,19 @@ pub(crate) fn answered(
     state: &mut State,
     vault: VaultId,
     version: u64,
-    keys: Vec<VaultKey>,
+    (keys, seeds): (Vec<VaultKey>, Vec<KnownKey>),
     wallet_keys: Vec<(usize, WalletId)>,
     cx: &Ctx<'_>,
 ) -> Effects<Msg, Out> {
     let taken = state.open.keys_answered(vault, version, keys, wallet_keys);
     // Told to the parts that list the keys (Convert); not `Edited`, which other owners act on.
+    if taken {
+        state.open.seeds_answered(vault, version, seeds);
+        // Read of the vault as its file has it: the seeds are the file's.
+        if state.open.filed.contains(&(vault, version)) {
+            crate::contents::remember(state, vault);
+        }
+    }
     let told = if taken {
         Effects::none().out(Out::Shared(faraday_kernel::shared::Changed::Vaults(
             faraday_kernel::vaults::Changed::Keys(vault),

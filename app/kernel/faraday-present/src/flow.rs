@@ -147,6 +147,17 @@ where
         None
     }
 
+    /// A secret file the flow saves unencrypted once the person holds for it (F129). The template places
+    /// **Save without encryption?** as the flow's dialog ([`crate::plain_sheet`]); the flow draws none
+    /// of it.
+    fn plain_line(
+        &self,
+        _view: &View<'_>,
+        _show: &Show<'_>,
+    ) -> Option<PlainLine<<Self as ShowFlow>::Press>> {
+        None
+    }
+
     /// The next things a person would do from the flow's end card (Back up this wallet, Make
     /// another, Wallets), each a label and the flow's own press. The template draws them under the
     /// card's blocks, all secondary, since the container's Done is the step's one primary
@@ -199,7 +210,7 @@ where
     }
 
     /// The flow's own page title, which the container's heading carries before the step count.
-    fn page_title(&self, _show: &Show<'_>) -> Option<&'static str> {
+    fn page_title(&self, _show: &Show<'_>) -> Option<Text> {
         None
     }
 
@@ -576,6 +587,16 @@ pub struct KeepLine<'a, P> {
     pub cancel: P,
 }
 
+/// A secret file about to be saved unencrypted, with the flow's presses.
+pub struct PlainLine<P> {
+    /// What goes where.
+    pub plain: faraday_kernel::Plain,
+    /// What the hold held to its end sends.
+    pub hold: P,
+    /// What Cancel and closing the sheet send.
+    pub cancel: P,
+}
+
 /// The lead row of Your choices: a title over an answer, and the flow's own press a row on it
 /// sends, none for a row that only says.
 pub struct LeadLine<P> {
@@ -889,7 +910,7 @@ where
         match inner.page_title(show) {
             Some(title) => Shown::made(Text::fill(
                 strings.flow_titled_step,
-                &[title, count.as_str()],
+                &[title.as_str(), count.as_str()],
             )),
             None => Shown::made(count),
         }
@@ -1142,6 +1163,24 @@ where
             strings,
             |i, k| own((line.tick)(i, k)),
             (own(line.save), FlowPress::Own(line.cancel)),
+        )));
+    } else if let Some(line) = inner.plain_line(view, show) {
+        model = model.with_asking(Box::new(crate::plain_sheet::plain_sheet(
+            &line.plain,
+            view,
+            crate::plain_sheet::PlainPresses {
+                hold: FlowPress::Own(line.hold),
+                cancel: FlowPress::Own(line.cancel),
+                vault: None,
+                id: Anchor {
+                    scope: "flow plain hold",
+                    n: 0,
+                },
+                scroll: Anchor {
+                    scope: "flow plain",
+                    n: 0,
+                },
+            },
         )));
     } else if let Some(q) = inner.question(view, show) {
         model = model.with_asking(Box::new(q.dialog(FlowPress::Own)));
