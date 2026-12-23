@@ -53,6 +53,7 @@ fn the_question_mark_opens_the_pane_beside_the_page_and_its_close_puts_it_away()
     run.touch_where(guide(opens));
     run.after_the_slide();
     assert!(run.draws_where(guide(closes)), "the pane's close button");
+    assert_eq!(run.sheets(), 0, "the guide is beside the page, in no sheet");
     assert!(!run.draws_where(guide(expands)), "no strip beside the pane");
     let left = pane_left(&run);
     for hit in run.runtime.hits() {

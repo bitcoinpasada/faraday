@@ -118,11 +118,10 @@ fn a_key_being_made_has_no_menu_and_no_way_back() {
         assert!(says_why(&run), "the way back said nothing");
     }
     let back = on_card(FlowPress::Back);
-    if has(&run, &back) {
-        run.touch(&back);
-        run.rest();
-        assert_eq!(run.page(), here, "the bar's Back led away");
-    }
+    assert!(has(&run, &back), "the step's Back is drawn");
+    run.touch(&back);
+    run.rest();
+    assert_eq!(run.page(), here, "the bar's Back led away");
 }
 
 /// Invariant: The step that must not be left holds only while the key is being made: on New key's first card the destinations lead away as ever.

@@ -451,6 +451,11 @@ fn a_secret_field_takes_no_key_with_a_stick_in() {
         open_by_search(&mut run, "hashes", Tool::Hashes);
     }
     types(&mut run, "the stick out", calculator_key('q'));
+    assert!(
+        run.texts().iter().any(|t| t == "q"),
+        "the field holds the one key typed with the stick out: {:?}",
+        run.texts()
+    );
     let before = run.texts();
     run.input(Input::Key(Key::Char('q')));
     run.rest();

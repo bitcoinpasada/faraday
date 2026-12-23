@@ -178,6 +178,16 @@ fn a_cancelled_description_lands_on_nothing() {
         faraday_files_area::Press::Files(faraday_files_area::FilesPress::WalletCancel),
     ))));
     run.rest();
+    assert!(
+        !run.draws_where(|p| matches!(
+            p,
+            Press::App(AppPress::Device(faraday_device::Press::Files(
+                faraday_files_area::Press::Files(faraday_files_area::FilesPress::WalletCancel),
+            )))
+        )),
+        "the confirmation sheet is away"
+    );
+    assert_eq!(run.page(), home_page(), "Home");
     assert!(marked(&run).is_empty());
     assert_eq!(wallet_rows(&run), 0);
 }

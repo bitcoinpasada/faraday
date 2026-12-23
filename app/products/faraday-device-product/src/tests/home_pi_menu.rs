@@ -47,19 +47,26 @@ fn touch_toward_the_right(run: &mut Run, press: &Press) {
 /// Owner: app
 #[test]
 fn each_place_on_the_pis_home_opens_by_its_row() {
-    for place in [
-        Place::Wallets,
-        Place::Check,
-        Place::Files,
-        Place::Vaults,
-        Place::Tools,
-        Place::Settings,
+    use faraday_device::{Page, anchor};
+    for (place, opens) in [
+        (Place::Wallets, anchor(Page::WALLETS)),
+        (Place::Check, anchor(Page::CHECK)),
+        (Place::Files, anchor(Page::FILES)),
+        (Place::Vaults, faraday_vaults::ANCHORS[0]),
+        (Place::Tools, anchor(Page::TOOLS)),
+        (
+            Place::Settings,
+            faraday_settings::anchor(faraday_settings::Page::Settings),
+        ),
     ] {
         let mut run = Run::start_cameras(480, 640, 286, &["Camera"]);
-        let home = home_page();
-        assert_eq!(run.page(), home, "the device starts on Home");
+        assert_eq!(run.page(), home_page(), "the device starts on Home");
         run.touch(&home_press(H::Place(place)));
-        assert_ne!(run.page(), home, "{place:?}: its row opened its page");
+        assert_eq!(
+            run.page(),
+            (opens.scope, opens.n),
+            "{place:?}: its row opened its page"
+        );
     }
 }
 
