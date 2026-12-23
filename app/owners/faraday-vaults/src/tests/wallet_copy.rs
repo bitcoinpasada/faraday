@@ -867,3 +867,29 @@ fn an_added_vault_that_holds_another_vaults_key_stops_the_copy() {
     let name = round.state.open.label_of(round.added[0]).expect("open");
     round.stops(&cx, &CopyStop::Taken(name, Part::Seed(0)));
 }
+
+/// Invariant: Where no vault of the plan has the wallet's description, the copy takes it from the wallet loaded.
+/// Regression: The person loaded the wallet from a vault outside the plan, or by scan, and the copy still said no copy of its descriptor was here: only the files were read.
+/// Owner: app
+#[test]
+fn the_wallet_loaded_gives_the_description_no_vault_has() {
+    let bare = TestView::device()
+        .with_selftest_passed()
+        .with_key(faraday_testkit::test_seeds()[1]);
+    let mut round = Round::new(&bare, &[1], false);
+    round.ask.answers.wallet[wallet::VAULT] = true;
+    let of = [kind::WALLET, kind::PLAN];
+    for k in of {
+        let records = round.state.open.store.records(round.holder);
+        let at = records.of(k).map(|(at, _)| at).next().expect("a record");
+        assert!(round.state.open.store.remove(round.holder, at));
+    }
+    round.stops(&bare.ctx(), &CopyStop::NoDescription);
+    let view = TestView::device()
+        .with_selftest_passed()
+        .with_key(faraday_testkit::test_seeds()[1])
+        .with_loaded_wallet(faraday_testkit::kits()[0].clone());
+    assert!(round.copy(&view.ctx()).is_ok());
+    let kept = round.state.open.store.records(round.added[0]);
+    assert_eq!(kept.of(kind::WALLET).count(), 1);
+}

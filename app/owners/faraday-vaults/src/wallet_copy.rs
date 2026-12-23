@@ -7,6 +7,7 @@
 use faraday_bip::keys::Fingerprint;
 use faraday_bip::policy::WalletPolicy;
 use faraday_crypto::work::Compute;
+use faraday_kernel::session::WalletView;
 use faraday_kernel::shared::Changed;
 use faraday_kernel::vaults::{
     self, Bars, CopyAsk, CopyStop, CopyVault, Known, KnownRecord, Name, Need, Part, Planned,
@@ -61,6 +62,8 @@ struct Copy<'a> {
     c: &'a Compute,
     /// The plan mapped.
     map: &'a Mapped,
+    /// The wallets loaded: the person may bring the wallet back by a way that leaves no file.
+    loaded: &'a [WalletView],
     /// The open vaults of the plan, those that hold the keys first: a thing moved from one vault of
     /// the round to another is read where it still is.
     holders: Vec<VaultId>,
@@ -87,21 +90,22 @@ impl Copy<'_> {
         }
     }
 
-    /// The wallet as the files of Files describe it.
-    fn described(&self) -> Option<WalletPolicy> {
+    /// The wallet as the files of Files describe it, and as it is loaded.
+    fn described(&self) -> impl Iterator<Item = WalletPolicy> {
         let texts = self.ask.descriptions.iter();
         texts
             .filter_map(|t| faraday_intake::wallet::read_wallet(self.c, t).ok())
-            .find(|p| self.ours(p))
+            .chain(self.loaded.iter().map(|w| w.policy.clone()))
+            .filter(|p| self.ours(p))
     }
 
     /// The wallet, its keys in the order the answers number its seeds in: from any record of the
-    /// plan's open vaults that describes it, else from Files.
+    /// plan's open vaults that describes it, else from Files or the wallets loaded.
     fn policy(&self) -> Option<WalletPolicy> {
         let records = self.reads.iter().flat_map(|(_, reads)| reads);
         let mut policies = records.filter_map(|r| r.policy.as_ref());
         let held = policies.find(|p| self.in_order(p)).cloned();
-        held.or_else(|| self.described().filter(|p| self.in_order(p)))
+        held.or_else(|| self.described().find(|p| self.in_order(p)))
     }
 
     /// Whether open vault `v` is one the round fills.
@@ -209,6 +213,7 @@ fn gather(
         ask,
         c,
         map,
+        loaded: cx.view.session.wallets(),
         holders,
         reads: Vec::new(),
     };
@@ -641,7 +646,7 @@ fn from_session(
 }
 
 /// The wallet's description where the plan puts it in added vault number `n`: from each vault that
-/// holds it, as the text Faraday makes of it, else the first of the wallet's Files keeps.
+/// holds it, as the text Faraday makes of it, else as Files or the wallet loaded has it.
 fn description(state: &State, copy: &Copy<'_>, n: usize, w: &mut Work) -> Result<(), CopyStop> {
     let store = &state.open.store;
     let of = |v: VaultId| {
@@ -689,6 +694,7 @@ fn description(state: &State, copy: &Copy<'_>, n: usize, w: &mut Work) -> Result
     }
     let own = copy
         .described()
+        .next()
         .map(|p| own_text(&p))
         .ok_or(CopyStop::NoDescription)?;
     w.add.push(Add {
@@ -886,6 +892,7 @@ fn write(
         ask,
         c,
         map,
+        loaded: &[],
         holders: Vec::new(),
         reads: Vec::new(),
     };
