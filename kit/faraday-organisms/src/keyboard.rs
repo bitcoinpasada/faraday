@@ -1011,7 +1011,7 @@ pub fn kind_for(own: KeyboardKind, typing: Option<faraday_atoms::KeyKind>) -> Ke
         Some(KeyKind::Jamo) => KeyboardKind::Jamo,
         Some(KeyKind::Pinyin) => KeyboardKind::Pinyin,
         Some(KeyKind::Zhuyin) => KeyboardKind::Zhuyin,
-        Some(KeyKind::Hex) => KeyboardKind::Hex,
+        Some(KeyKind::Hex | KeyKind::HexOnPress) => KeyboardKind::Hex,
         Some(KeyKind::Path | KeyKind::PathByHand) => KeyboardKind::Path,
         Some(KeyKind::Address) => KeyboardKind::Address,
     }
