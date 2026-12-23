@@ -45,6 +45,7 @@ mod empty_slot;
 mod hostile;
 mod key_offers;
 mod node;
+mod online;
 mod passphrase_new;
 mod shares;
 mod strings_kept;

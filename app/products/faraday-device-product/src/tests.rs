@@ -283,6 +283,7 @@ mod vault_loads;
 mod vault_memory;
 mod vault_moved_rekey;
 mod vault_older;
+mod vault_online_mark;
 mod vault_rekey;
 mod vault_row_load;
 mod vault_save_panel;

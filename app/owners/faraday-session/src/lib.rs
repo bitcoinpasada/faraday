@@ -18,6 +18,7 @@ mod kef;
 mod model;
 mod msg;
 mod node;
+mod online;
 mod page;
 mod passphrase;
 mod present;
@@ -65,6 +66,7 @@ pub const JOBS: &[JobKind] = &[
     node::NODE,
     held::HELD_HASH,
     vault_key::VAULT_KEY,
+    online::MADE_ONLINE,
 ];
 /// What the feature carries through a lock.
 pub const CARRY: &[CarryName] = &[
