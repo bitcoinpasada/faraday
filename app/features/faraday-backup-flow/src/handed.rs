@@ -492,6 +492,7 @@ impl BackupFlow {
             .iter()
             .map(|&v| (v, sealed_marks(&m, &h.shape, &h.answers, v)))
             .collect();
+        part.put.clear();
         part.marks = h.marks;
         part.public = h.public;
         self.owe(&h.shape, &h.answers, &m);

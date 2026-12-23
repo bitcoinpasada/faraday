@@ -328,6 +328,7 @@ impl BackupFlow {
             let marks = takes.map_or_else(Vec::new, |(_, marks)| marks.clone());
             part.sealed.retain(|(u, _)| *u != v);
             part.sealed.push((v, marks));
+            part.put.retain(|(u, _)| *u != v);
             if !self.live.unsealed.contains(&v) {
                 self.live.unsealed.push(v);
             }

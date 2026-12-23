@@ -154,6 +154,7 @@ impl BackupFlow {
         if let Some((w, marks)) = self.wallet.as_mut().zip(marks) {
             w.sealed.retain(|(u, _)| *u != v);
             w.sealed.push((v, marks));
+            w.put.retain(|(u, _)| *u != v);
         }
     }
 
@@ -194,9 +195,10 @@ impl BackupFlow {
                 base.or(name).unwrap_or_default(),
             )
         };
-        let (_, had) = part.sealed.iter().find(|(u, _)| *u == v)?;
+        let had = part.sealed.iter().chain(&part.put);
+        let had = had.filter(|(u, _)| *u == v).flat_map(|(_, marks)| marks);
         let now = self.marks_now(v, c)?;
-        let mut gone = had.iter().filter(|m| !now.contains(m));
+        let mut gone = had.filter(|m| !now.contains(m));
         gone.find_map(|&mark| match Mark::of(mark) {
             Mark::Seed(s) => {
                 let (name, base) = of(s);

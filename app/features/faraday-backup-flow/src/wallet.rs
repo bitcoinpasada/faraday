@@ -139,6 +139,9 @@ pub struct WalletPart {
     /// What each vault of the plan was last sealed whole with, by vault, as [`sealed_marks`] tells it;
     /// and, while it is one to fill, what each plan since put in it.
     pub(crate) sealed: Vec<(usize, Vec<usize>)>,
+    /// What earlier plans put in a vault still to fill, as those marks: it may be there by the
+    /// person's hand, and no copy or lock is known to have put it there. Kept over a lock.
+    pub(crate) put: Vec<(usize, Vec<usize>)>,
     /// What each vault held before this flow first put anything in it, by the vault's salt.
     pub(crate) before: Vec<([u8; 32], Vec<Text>)>,
     /// The keys, by fingerprint, another wallet's record in each vault names, by salt.
@@ -295,6 +298,7 @@ impl WalletPart {
             name: Text::new(),
             held: Vec::new(),
             sealed: Vec::new(),
+            put: Vec::new(),
             before: Vec::new(),
             others: Vec::new(),
             pieces: false,
@@ -361,6 +365,10 @@ pub(crate) fn encode(out: &mut Text, w: &WalletPart, setup: bool) {
     for (v, seeds) in &w.sealed {
         let seeds: Vec<Text> = seeds.iter().map(|s| text!("{s}")).collect();
         out.push_str(&text!("wsealed\t{v}\t{}\n", &*list(&seeds)));
+    }
+    for (v, marks) in &w.put {
+        let marks: Vec<Text> = marks.iter().map(|&s| Text::num(s as u64)).collect();
+        out.push_str(&text!("wput\t{v}\t{}\n", &*list(&marks)));
     }
     if w.pieces {
         out.push_str("wpieces\t1\n");
@@ -525,16 +533,16 @@ pub(crate) fn read_line(
             }
             None => false,
         },
-        ["wsealed", v, seeds] => match v.parse::<usize>() {
+        [kind @ ("wsealed" | "wput"), v, marks] => match v.parse::<usize>() {
             Ok(v) => {
-                part(wallet).sealed.push((
-                    v,
-                    seeds
-                        .split(',')
-                        .filter(|x| !x.is_empty())
-                        .filter_map(|x| x.parse().ok())
-                        .collect(),
-                ));
+                let marks = marks.split(',').filter_map(|x| x.parse().ok()).collect();
+                let part = part(wallet);
+                let of = if *kind == "wput" {
+                    &mut part.put
+                } else {
+                    &mut part.sealed
+                };
+                of.push((v, marks));
                 true
             }
             Err(_) => false,

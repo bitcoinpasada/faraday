@@ -1344,8 +1344,12 @@ filled, sealed and written (§10.2), in a round of the flow
   what the copy puts into another vault, or, for a passphrase, on the
   paper it was typed back from before the lock: that paper's item was done
   when the checklist last listed it, and nothing but the removal of its
-  key happened since. One not done, never listed, or moved by the plan
-  once its key was gone is no place. A seed's words and its
+  key happened since (one the plan moves while its key is here stays
+  done). One not done, never listed, or moved by the plan
+  once its key was gone is no place. A key loaded out of that same vault,
+  as an unlock from Files loads it, still counts as held (**open**: it is
+  no place that lasts). `main` asks none of this and takes the thing out:
+  the difference is on purpose. A seed's words and its
   passphrase may be held in two places. So a passphrase moved to another
   vault, or taken off a vault while it is on paper too, leaves its seed's
   vault with the words alone. What nothing else is seen to hold stops the

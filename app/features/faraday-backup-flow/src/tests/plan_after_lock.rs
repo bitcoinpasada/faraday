@@ -285,6 +285,37 @@ fn a_key_stays_in_a_vault_another_wallet_uses() {
     stays(f, vault_holding(vec![What::Wallet]), Stays::OtherWallet(0));
 }
 
+/// Invariant: A seed put past the lock in a vault that keeps a record of another wallet, and not copied there yet, may be taken off it again, at once or after another change and another lock, and other changes go on after it.
+/// Regression: What a plan put in a vault still to fill was read as what the vault was sealed with, so the seed could not be taken off again, or every later change was refused.
+/// Owner: app
+#[test]
+fn a_seed_put_in_and_never_copied_is_taken_off_a_shared_vault() {
+    let one = vault_holding(vec![What::Seed(0), What::Wallet]);
+    let two = vault_holding(vec![What::Seed(0), What::Seed(1), What::Wallet]);
+    let with_another = |map: &[Holds]| {
+        let mut map = map.to_vec();
+        map.push((At::Stick(1, 0), vec![What::VaultStick(1)]));
+        map.push((At::Vault(1), vec![What::Seed(0)]));
+        map
+    };
+    for changes in [
+        [two.clone(), with_another(&two), with_another(&one)],
+        [two.clone(), one.clone(), with_another(&one)],
+    ] {
+        for locked in [false, true] {
+            let mut f = past_the_lock(|h| h.opens[0].others = vec![Text::of("*")]);
+            for to in changes.clone() {
+                assert_eq!(change(&mut f, to), Vec::<String>::new());
+                if locked {
+                    let mut carried = Carried::empty();
+                    f.carry(&mut carried);
+                    f = BackupFlow::start(&mut carried, &TestView::device().ctx()).0;
+                }
+            }
+        }
+    }
+}
+
 /// The flow past its lock, [`SEEDS`]' first with a passphrase, Vault 1 holding `holds` and having
 /// held `before`.
 fn with_a_passphrase(holds: Vec<What>, before: Vec<Text>) -> BackupFlow {

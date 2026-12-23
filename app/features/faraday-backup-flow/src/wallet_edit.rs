@@ -334,8 +334,8 @@ impl BackupFlow {
     }
 
     /// The plan `was` is about to change: what it put in a vault that is still to fill may be there
-    /// by the person's hand, beside what the vault was last sealed with, though no lock found it
-    /// whole. Kept with that, it is looked for when the vault is sealed (`still_holds`).
+    /// by the person's hand, though no lock found it whole. It is looked for when the vault is sealed
+    /// (`still_holds`), and stands in the way of no change: nothing says that it is there.
     fn put_by(&mut self, (shape, a, was): (&Shape, &Answers, &Mapped)) {
         let filling = self.plan.used_vaults().into_iter();
         let filling: Vec<usize> = filling.filter(|v| !self.made_in.contains(v)).collect();
@@ -343,12 +343,12 @@ impl BackupFlow {
             return;
         };
         for v in filling {
-            let at = part.sealed.iter().position(|(u, _)| *u == v);
+            let at = part.put.iter().position(|(u, _)| *u == v);
             let at = at.unwrap_or_else(|| {
-                part.sealed.push((v, Vec::new()));
-                part.sealed.len() - 1
+                part.put.push((v, Vec::new()));
+                part.put.len() - 1
             });
-            let marks = &mut part.sealed[at].1;
+            let marks = &mut part.put[at].1;
             let more = sealed_marks(was, shape, a, v);
             for mark in more {
                 if !marks.contains(&mark) {

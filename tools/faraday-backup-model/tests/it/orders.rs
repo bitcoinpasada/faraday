@@ -566,9 +566,9 @@ enum Paper {
 
 /// A backup that puts the seed with its passphrase in one vault, and whose key is taken out of the
 /// session before Lock and write, `paper` with it. Past the lock the passphrase is taken off the
-/// vault, and the round goes on, its vault unlocked on the card or `in_files`, until it is filled,
-/// stopped or three steps on.
-fn passphrase_off_its_vault(paper: Paper, in_files: bool) -> Model {
+/// vault, and the round goes on, its vault unlocked on the flow's card, which loads no key, until it
+/// is filled, stopped or three steps on.
+fn passphrase_off_its_vault(paper: Paper) -> Model {
     let setup = Setup {
         wallet: Wallet::Passphrase,
         held: false,
@@ -576,7 +576,7 @@ fn passphrase_off_its_vault(paper: Paper, in_files: bool) -> Model {
         come: [Come::Whole; 3],
         lost: false,
         past: Past {
-            sparing: !in_files,
+            sparing: true,
             ..Past::default()
         },
     };
@@ -641,22 +641,20 @@ fn passphrase_off_its_vault(paper: Paper, in_files: bool) -> Model {
 /// Owner: app
 #[test]
 fn a_checked_paper_counts_though_its_key_has_gone() {
-    let mut model = passphrase_off_its_vault(Paper::Stays, false);
+    let mut model = passphrase_off_its_vault(Paper::Stays);
     assert_eq!(filled_without_a_key(&mut model)[0], (true, false));
 }
 
-/// Invariant: A passphrase whose paper the plan moved or added once its key had gone, so that nobody checked it there, stays in its vault past the lock, unlocked on the flow's card or in Files.
+/// Invariant: A passphrase whose paper the plan moved or added once its key had gone, so that nobody checked it there, stays in its vault past the lock, unlocked on the flow's card.
 /// Regression: The paper of a key that had gone still counted as typed back after the plan had moved it, and the passphrase left its last vault.
 /// Owner: app
 #[test]
 fn a_paper_not_checked_as_it_is_lets_no_passphrase_go() {
     let mut went = Vec::new();
     for paper in [Paper::Moves, Paper::New] {
-        for in_files in [false, true] {
-            let model = passphrase_off_its_vault(paper, in_files);
-            if model.filled || !words_and_passphrase(&model)[0].1 || !model.faults.is_empty() {
-                went.push((paper, in_files, faults(&model)));
-            }
+        let model = passphrase_off_its_vault(paper);
+        if model.filled || !words_and_passphrase(&model)[0].1 || !model.faults.is_empty() {
+            went.push((paper, faults(&model)));
         }
     }
     assert_eq!(went, []);
