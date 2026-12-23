@@ -28,6 +28,7 @@ impl Worded for Refusal {
                 PlanRefusal::NoVault => EN.wallets_chart_no_plan,
                 PlanRefusal::Unwritable => EN.vaults_cannot_write,
                 PlanRefusal::OtherOrder => EN.plan_store_other_key_order,
+                PlanRefusal::NotCurrent => EN.chart_edit_not_current,
                 PlanRefusal::NoRoom => EN.vaults_slot_too_small,
                 PlanRefusal::Short { need, free } => {
                     return Line::Filled(faraday_present::memory_short(&EN, *need, *free));
@@ -42,6 +43,7 @@ impl Refused for Refusal {}
 impl Worded for Told {
     fn words(&self, show: &Show<'_>) -> Line {
         match self {
+            Told::Checked => Line::Fixed(show.strings().chart_edit_checked),
             Told::CoinsMoved => Line::Fixed(show.strings().chart_edit_moved),
         }
     }

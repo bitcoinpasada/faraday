@@ -143,6 +143,17 @@ impl crate::state::Open {
         });
     }
 
+    /// Vault `id`'s open copy is an older one, as an unlock says it.
+    #[cfg(test)]
+    pub(crate) fn warn_older(&mut self, id: VaultId) {
+        let older = Older {
+            mine: 1,
+            seen: 2,
+            from: None,
+        };
+        self.warn(id, older);
+    }
+
     /// Nothing is said of vault `id` any more: it was kept locked.
     pub(crate) fn unwarn(&mut self, id: VaultId) {
         self.warns.retain(|w| w.id != id);

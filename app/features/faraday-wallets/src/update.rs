@@ -11,7 +11,7 @@ use faraday_port::event::Key;
 use faraday_text::Text;
 use faraday_vault::records::{field, kind};
 
-use crate::chart::{self, Field, NoteChange};
+use crate::chart::{self, Field, NoteChange, Say};
 use crate::vault_keys::Said;
 use crate::{Act, Msg, Out, Page, Press, State, Wallets};
 
@@ -132,18 +132,25 @@ fn rename_commit(state: &mut State) -> Effects<Msg, Out> {
 
 /// A key while a chart's field is open: a name's characters, or the passphrase through its
 /// field, Enter keeping the name or comparing the passphrase and Escape closing the field.
-fn chart_key(state: &mut State, key: Key, cx: &Ctx<'_>) -> Effects<Msg, Out> {
+fn chart_key(state: &mut State, key: Key, by: pass::By, cx: &Ctx<'_>) -> Effects<Msg, Out> {
     let Some(open) = state.chart_mut() else {
         return Effects::none();
     };
     let wallet = open.wallet;
     match open.field.clone() {
         Field::Holder(fp) => name_key(state, key, wallet, |name| {
-            NoteChange::Holder(fp, Text::of(name))
+            NoteChange::Holder(fp, Text::of(name.trim()))
         }),
         Field::VaultName(v) => name_key(state, key, wallet, |name| {
-            NoteChange::VaultName(v, Text::of(name))
+            NoteChange::VaultName(v, Text::of(name.trim()))
         }),
+        // Nothing is typed on these: Escape closes them.
+        Field::Node(_) | Field::Line(..) | Field::Marked(..) => {
+            if key == Key::Escape {
+                state.chart_close();
+            }
+            Effects::none()
+        }
         Field::Passphrase { key: fp, .. } => {
             // A check waiting for the session takes no key but Escape, which ends it: its answer
             // is dropped (the session's job runs to its end and wipes what it holds).
@@ -156,7 +163,10 @@ fn chart_key(state: &mut State, key: Key, cx: &Ctx<'_>) -> Effects<Msg, Out> {
             let Some(open) = state.chart_mut() else {
                 return Effects::none();
             };
-            let _ = pass::update(&mut open.pass, pass::Msg::Key(key, pass::By::Hardware), cx);
+            let _ = pass::update(&mut open.pass, pass::Msg::Key(key, by), cx);
+            if matches!(open.pass.last(), pass::Last::Typed) {
+                open.matched = None;
+            }
             match open.pass.last() {
                 pass::Last::Enter => {
                     let Some((ticket, typed)) = state.chart_check_begin() else {
@@ -190,7 +200,12 @@ fn chart_key(state: &mut State, key: Key, cx: &Ctx<'_>) -> Effects<Msg, Out> {
 /// still open on that check. A check a lock stopped is said: the field it empties reads otherwise
 /// as a passphrase that is wrong.
 fn checked(state: &mut State, ticket: u32, found: PassCheck, cx: &Ctx<'_>) -> Effects<Msg, Out> {
-    let Some((wallet, _, things)) = state.chart_check_end(ticket) else {
+    let matched = match found {
+        PassCheck::Matches => Some(true),
+        PassCheck::Differs => Some(false),
+        PassCheck::Stopped => None,
+    };
+    let Some((wallet, _, things)) = state.chart_check_end(ticket, matched) else {
         return Effects::none();
     };
     match found {
@@ -200,7 +215,68 @@ fn checked(state: &mut State, ticket: u32, found: PassCheck, cx: &Ctx<'_>) -> Ef
     }
     let date = chart::today(&cx.view.clock);
     let things = chart::checkable(&things);
-    Effects::none().out(Out::Notes(wallet, NoteChange::Check { things, date }))
+    // Opened from the key, no line of the chart is named: the match is shown and nothing dated.
+    if things.is_empty() {
+        return Effects::none();
+    }
+    Effects::none().out(Out::Notes(
+        wallet,
+        NoteChange::Check {
+            things,
+            date,
+            pressed: false,
+        },
+    ))
+}
+
+/// What the chart's sheet says of a thing, or of all a node keeps, as the change to the plan's
+/// notes it is. Nothing where the plan no longer keeps it.
+fn said(
+    state: &State,
+    wallet: WalletId,
+    (at, what): (faraday_plan::At, Option<faraday_plan::What>),
+    say: Say,
+    cx: &Ctx<'_>,
+) -> Effects<Msg, Out> {
+    use faraday_plan::Mark;
+    let things: Vec<chart::Thing> = state
+        .backup(wallet)
+        .and_then(|b| b.spot(at))
+        .map(|s| {
+            s.things
+                .iter()
+                .map(|t| (at, t.what))
+                .filter(|(_, w)| what.is_none_or(|x| x == *w))
+                .collect()
+        })
+        .unwrap_or_default();
+    let marked = |things, mark| NoteChange::Marked {
+        at,
+        what,
+        things,
+        mark,
+    };
+    let change = match say {
+        Say::Checked => NoteChange::Check {
+            things: chart::checkable(&things),
+            date: chart::today(&cx.view.clock),
+            pressed: true,
+        },
+        Say::Lost => marked(things, Mark::Lost),
+        Say::Exposed => marked(things, Mark::Exposed),
+        Say::Destroyed => match things.as_slice() {
+            [(_, w)] => NoteChange::Destroyed(*w),
+            _ => return Effects::none(),
+        },
+    };
+    let none = match &change {
+        NoteChange::Check { things, .. } | NoteChange::Marked { things, .. } => things.is_empty(),
+        _ => false,
+    };
+    if none {
+        return Effects::none();
+    }
+    Effects::none().out(Out::Notes(wallet, change))
 }
 
 /// A key into a holder's or a vault's name: Enter hands the name on and closes the field.
@@ -254,6 +330,7 @@ fn acted(wallet: WalletId, act: Act, cx: &Ctx<'_>) -> Effects<Msg, Out> {
         Act::SignMessage => Effects::none().out(Out::Go(Tool::SignMessage)),
         Act::Explore => Effects::none().out(Out::Go(Tool::Explore)),
         Act::NewFrom => Effects::none().out(Out::NewFrom(wallet)),
+        Act::MoveMoney => Effects::none().out(Out::MoveMoney(wallet)),
         Act::ShowWallet => match cx.view.session.wallet(wallet) {
             Some(w) => Effects::none().out(Out::Code(
                 faraday_kernel::CodeOf::Descriptor(wallet),
@@ -317,9 +394,22 @@ fn step(state: &mut State, msg: Msg, cx: &Ctx<'_>) -> Effects<Msg, Out> {
         Msg::Press(Press::Chart { wallet, field }) => {
             let holder = match &field {
                 Field::Holder(fp) => Some(*fp),
-                Field::VaultName(_) | Field::Passphrase { .. } => None,
+                _ => None,
+            };
+            // A vault's name kept already is the name the field opens on.
+            let named = match &field {
+                Field::VaultName(v) => state
+                    .backup(wallet)
+                    .and_then(|b| b.vault_name(*v))
+                    .map(Text::of),
+                _ => None,
             };
             state.chart_open(wallet, field);
+            if let Some(name) = named
+                && let Some(open) = state.chart_mut()
+            {
+                open.name = name;
+            }
             // A holder's name kept already is the name the field opens on.
             if let Some(fp) = holder
                 && let Some(kept) = kept_holder(&cx.view, cx.compute, wallet, fp)
@@ -328,14 +418,40 @@ fn step(state: &mut State, msg: Msg, cx: &Ctx<'_>) -> Effects<Msg, Out> {
                 open.name = kept;
             }
         }
+        Msg::Press(Press::ChartSay {
+            wallet,
+            at,
+            what,
+            say,
+        }) => return said(state, wallet, (at, what), say, cx),
+        Msg::Press(Press::KeyChecked { wallet, key }) => {
+            let date = chart::today(&cx.view.clock);
+            return Effects::none().out(Out::Notes(wallet, NoteChange::KeyChecked(key, date)));
+        }
+        Msg::Marked { wallet, at, what } => {
+            let on = match state.chart() {
+                Some((w, Field::Node(a))) => w == wallet && *a == at && what.is_none(),
+                Some((w, Field::Line(a, x))) => w == wallet && *a == at && what == Some(*x),
+                _ => false,
+            };
+            if on {
+                state.chart_open(wallet, Field::Marked(at, what));
+            }
+        }
         // The sheet's buttons do what Enter and Escape do in its field.
-        Msg::Press(Press::ChartKey(typed)) => return chart_key(state, typed.key, cx),
+        Msg::Press(Press::ChartKey(typed)) => {
+            return chart_key(state, typed.key, typed.by.into(), cx);
+        }
         // The new name's own key route: what the keyboard types into it.
         Msg::Press(Press::RenameKey(typed)) => return step(state, Msg::Key(typed.key), cx),
         // Pressing the field keeps the typing where it is.
         Msg::Press(Press::ChartField) => {}
-        Msg::Press(Press::ChartSave) => return chart_key(state, Key::Enter, cx),
-        Msg::Press(Press::ChartCancel) => return chart_key(state, Key::Escape, cx),
+        Msg::Press(Press::ChartSave) => {
+            return chart_key(state, Key::Enter, pass::By::Hardware, cx);
+        }
+        Msg::Press(Press::ChartCancel) => {
+            return chart_key(state, Key::Escape, pass::By::Hardware, cx);
+        }
         Msg::Press(Press::PublicFiles(wallet)) => {
             return Effects::none().out(Out::PublicFiles(wallet));
         }
@@ -351,7 +467,11 @@ fn step(state: &mut State, msg: Msg, cx: &Ctx<'_>) -> Effects<Msg, Out> {
                 return Effects::none().out(Out::Code(faraday_kernel::CodeOf::Address, address));
             }
         }
-        Msg::Press(Press::Act { wallet, act }) => return acted(wallet, act, cx),
+        Msg::Press(Press::Act { wallet, act }) => {
+            // A sheet of the chart that offered it ends with it (`main`'s `chart_move_money`).
+            state.chart_close();
+            return acted(wallet, act, cx);
+        }
         // Refused before it reaches here with no vault open, the clock not checked, or no
         // relative wait: the date kept is a checked one.
         Msg::Press(Press::Moved(wallet)) => {
@@ -389,7 +509,22 @@ fn step(state: &mut State, msg: Msg, cx: &Ctx<'_>) -> Effects<Msg, Out> {
             return Effects::none().out(Out::Open(Page::Wallets));
         }
         Msg::ElectrumAdded(Err(_)) => return Effects::none().note(Refusal::ElectrumNotLoaded),
-        Msg::Key(key) if state.chart().is_some() => return chart_key(state, key, cx),
+        Msg::Key(key) if state.chart().is_some() => {
+            return chart_key(state, key, pass::By::Hardware, cx);
+        }
+        Msg::PassKey(typed) => {
+            return chart_key(state, typed.key, typed.by.into(), cx);
+        }
+        // The passphrase's field pressed, its eye, or a place in it. A check waiting takes none.
+        Msg::Press(Press::ChartPass(press)) => {
+            if !state.chart_checking()
+                && let Some(open) = state.chart_mut()
+            {
+                let _ = pass::update(&mut open.pass, pass::Msg::Press(press), cx);
+            }
+        }
+        // Handed on as `Msg::PassKey`, which is withheld, before it is a press.
+        Msg::Press(Press::ChartPassKey(typed)) => return step(state, Msg::PassKey(typed), cx),
         Msg::Key(Key::Char(c)) => state.rename_type(c),
         Msg::Key(Key::Backspace) => state.rename_backspace(),
         Msg::Key(Key::Escape) => state.rename_cancel(),
@@ -456,6 +591,9 @@ impl Feature for Wallets {
                     | Press::Tick { .. }
                     | Press::ChartKey(_)
                     | Press::ChartField
+                    | Press::ChartPass(_)
+                    | Press::ChartPassKey(_)
+                    | Press::ChartSay { .. }
                     | Press::ChartSave
                     | Press::ChartCancel
             )
@@ -583,7 +721,11 @@ impl Feature for Wallets {
                     None
                 }
             }
-            Msg::Press(Press::Chart { wallet, .. }) => view
+            Msg::Press(
+                Press::Chart { wallet, .. }
+                | Press::ChartSay { wallet, .. }
+                | Press::KeyChecked { wallet, .. },
+            ) => view
                 .session
                 .wallet(*wallet)
                 .is_none()
@@ -617,12 +759,16 @@ impl Feature for Wallets {
                 | Press::RenameKey(_)
                 | Press::ChartKey(_)
                 | Press::ChartField
+                | Press::ChartPass(_)
+                | Press::ChartPassKey(_)
                 | Press::ChartSave
                 | Press::ChartCancel
                 | Press::SetTime
                 | Press::Session(_),
             )
             | Msg::Key(_)
+            | Msg::PassKey(_)
+            | Msg::Marked { .. }
             | Msg::TicksKept(_)
             | Msg::TicksSet
             | Msg::ElectrumAdded(_)

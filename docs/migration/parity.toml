@@ -1472,6 +1472,26 @@ held = "gone: the Lock sheet's way out is Cancel alone (faraday-power's `present
 commit = "f8df51208"
 held = "read: app/composites/faraday-files-area/src/present.rs, the In Faraday rows: `summary_last` (a stick in on a compact window) keeps the summary's section back and adds it after the file rows"
 
+# A tick press on a chart sheet closed it on a one-column layout.
+[[fix]]
+commit = "278d951d8"
+held = "gone: the chart's ticks are on the wallet's card (faraday-wallets' card.rs), not on a sheet, so a tick has no sheet to close"
+
+# A chart change or passphrase check pressed while the wallet's seeds loaded from a vault was dropped.
+[[fix]]
+commit = "2eeaa102a"
+held = "gone: a chart's change is asked of the vault owner and a passphrase check of the session, and neither loads a seed first (faraday-wallets-area's notes.rs, faraday-wallets' update.rs), so no load answers over it"
+
+# Escape on a chart's sheet while the wallet's seeds loaded only closed the sheet, and the seeds joined the session.
+[[fix]]
+commit = "f1a755273"
+held = "gone: no sheet of the chart loads a wallet's seeds; Load from a vault is a press of the card, asked of the vaults on its own"
+
+# Putting the keyboard away, or pressing the holder's field, closed the Chart sheet.
+[[fix]]
+commit = "f36ccb21d"
+held = "read: app/features/faraday-wallets/src/update.rs, `step`: a press on the name's field (`Press::ChartField`) changes nothing, the passphrase field's presses go to the field, and only Save, Cancel and Escape or an action of the sheet close it"
+
 # Backups' place rows were 28 units tall, below the touch target.
 [[fix]]
 commit = "3900930e7"

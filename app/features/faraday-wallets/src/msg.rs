@@ -6,7 +6,7 @@ use faraday_port::event::Key;
 use faraday_present::Pressed;
 
 use crate::Page;
-use crate::chart::{Field, NoteChange};
+use crate::chart::{Field, NoteChange, Say};
 
 #[derive(Message)]
 /// What the feature's `update` takes.
@@ -17,6 +17,9 @@ pub enum Msg {
     /// character of a passphrase is a secret, so withheld.
     #[withheld]
     Key(Key),
+    /// A key typed into the chart's passphrase field, on the field's own route: withheld.
+    #[withheld]
+    PassKey(faraday_port::event::Typed),
     /// The session answered the rename: a refusal where it no longer holds the wallet.
     Renamed(Result<(), faraday_keys::Refusal>),
     /// The session answered the check of the chart's passphrase: its ticket and what it found. An answer of another ticket, or for a chart no longer open,
@@ -46,6 +49,16 @@ pub enum Msg {
     /// The vaults' answer to the ticks written into them, a sheet's or one set by hand. `main` told
     /// the person nothing of it, so nothing is worded.
     TicksKept(Result<(), faraday_kernel::vaults::TicksRefusal>),
+    /// The mark a press asked for is kept: what follows from it is shown, if the sheet it was
+    /// pressed on is still open.
+    Marked {
+        /// The wallet whose chart it is.
+        wallet: WalletId,
+        /// The node pressed.
+        at: faraday_plan::At,
+        /// The one thing pressed; none where all the node keeps was.
+        what: Option<faraday_plan::What>,
+    },
     /// The session's answer to the ticks set on its wallet (`TickKeys`): nothing is worded.
     TicksSet,
     /// The session's answer to the chart's Load from vault: the key loaded, or why not, and the
@@ -76,7 +89,10 @@ impl Press {
 
 impl From<Press> for Msg {
     fn from(press: Press) -> Msg {
-        Msg::Press(press)
+        match press {
+            Press::ChartPassKey(typed) => Msg::PassKey(typed),
+            press => Msg::Press(press),
+        }
     }
 }
 
@@ -118,6 +134,8 @@ pub enum Out {
     Code(faraday_kernel::CodeOf, faraday_text::Text),
     /// Make a new wallet, begun from this one.
     NewFrom(WalletId),
+    /// Make the new wallet this wallet's money moves to: a mark on its chart says someone can spend.
+    MoveMoney(WalletId),
     /// Spend from this wallet.
     SpendFrom(WalletId),
     /// Set the time, shown again on this page once it is left: the card's I moved every coin
@@ -185,6 +203,11 @@ pub enum Press {
     ChartKey(faraday_port::event::Typed),
     /// The chart's sheet's name field pressed: the field keeps the typing, nothing changes.
     ChartField,
+    /// The chart's sheet's passphrase field: its box, its eye or a place in it.
+    ChartPass(faraday_pass_field::Press),
+    /// A key typed into the chart's sheet's passphrase field, on the field's own route: it is
+    /// taken as [`Msg::PassKey`], which is withheld.
+    ChartPassKey(faraday_port::event::Typed),
     /// The chart's sheet keeps the name typed, as Enter does.
     ChartSave,
     /// The chart's sheet closes, keeping nothing, as Escape does.
@@ -202,6 +225,24 @@ pub enum Press {
         wallet: WalletId,
         /// The field that opens.
         field: Field,
+    },
+    /// The chart's sheet's Mark checked, Lost, Exposed or I destroyed it.
+    ChartSay {
+        /// The wallet whose chart it is.
+        wallet: WalletId,
+        /// The node it is said of.
+        at: faraday_plan::At,
+        /// The one thing it is said of; none for all the node keeps.
+        what: Option<faraday_plan::What>,
+        /// What is said.
+        say: Say,
+    },
+    /// A key node's Mark checked, for a key not held here: its holder said its backup was checked.
+    KeyChecked {
+        /// The wallet whose chart it is.
+        wallet: WalletId,
+        /// The key's fingerprint.
+        key: [u8; 4],
     },
     /// A key node's Load from vault: the wallet's key of this fingerprint loads from the open
     /// vault that keeps it.
@@ -235,6 +276,8 @@ pub enum Act {
     ShowWallet,
     /// Make a new wallet from this one.
     NewFrom,
+    /// Move its money to a new wallet: the chart's sheet after a mark, never a row of the card.
+    MoveMoney,
     /// Explore its keys.
     Explore,
     /// Remove the wallet from the session, at once; its keys stay.

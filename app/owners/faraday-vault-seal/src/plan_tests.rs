@@ -280,6 +280,56 @@ fn a_chart_note_leaves_the_other_key_orders_record() {
     assert_eq!(kept, 1);
 }
 
+/// Invariant: A thing of the plan has one mark: a later one replaces it, and the other notes stay.
+/// Regression: A sheet marked exposed after it was marked lost kept both marks, or its marking took the check of it away.
+/// Owner: app
+#[test]
+fn a_later_mark_replaces_the_one_a_thing_had() {
+    use faraday_kernel::vaults::NoteEdit;
+    use faraday_plan::{At, Mark, Note, What};
+    let c = test_compute();
+    let mut store = OpenVaults::default();
+    let id = vault(&mut store);
+    let (policy, _) = wallets();
+    let things = vec![(At::Place(0), What::Sheet)];
+    let date = Text::of("2026-01-10");
+    let checked = Note::Checked(At::Place(0), What::Sheet, date.clone());
+    let answers = Answers::defaults(&shape(&policy));
+    let record = Record::new(kind::PLAN)
+        .with(
+            field::PLAN_WALLET,
+            policy.to_descriptor_checksummed().as_bytes(),
+        )
+        .with(field::PLAN_ANSWERS, answers.to_text().as_bytes())
+        .with(field::PLAN_NOTE, checked.to_text().as_bytes());
+    assert!(
+        store
+            .insert(id, faraday_keys::vault::Staged::Made(record))
+            .is_some()
+    );
+    for mark in [Mark::Lost, Mark::Exposed] {
+        let edit = NoteEdit::Marked {
+            things: things.clone(),
+            mark,
+        };
+        assert_eq!(
+            plan::edit_notes(&mut store, c, id, &policy, &edit),
+            Ok(Saved::Written)
+        );
+    }
+    let notes: Vec<Text> = store
+        .records(id)
+        .of(kind::PLAN)
+        .flat_map(|(_, r)| {
+            r.public_all(field::PLAN_NOTE)
+                .map(Text::from_utf8_lossy)
+                .collect::<Vec<_>>()
+        })
+        .collect();
+    let marked = Note::Marked(At::Place(0), What::Sheet, Mark::Exposed);
+    assert_eq!(notes, [checked.to_text(), marked.to_text()]);
+}
+
 /// Invariant: A save keeps the places' names and the keys waiting for their backup that the record held, where the save names none.
 /// Regression: A save wrote an empty name for every place and no `held` line over the record, and the names, kept nowhere else, were lost.
 /// Owner: app

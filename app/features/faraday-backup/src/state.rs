@@ -532,6 +532,11 @@ impl BackUp {
         self.plans_differ.set(kept.differ);
     }
 
+    /// Whether Back up is open on wallet `id`.
+    pub fn is_on(&self, id: WalletId) -> bool {
+        self.wallet() == Some(id)
+    }
+
     pub(crate) fn wallet(&self) -> Option<WalletId> {
         *self.wallet
     }

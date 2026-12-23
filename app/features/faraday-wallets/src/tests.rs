@@ -28,6 +28,7 @@ use crate::{Act, Msg, Out, Press, State, Wallets, Ways};
 
 mod backup_row;
 mod hand_tick;
+mod node_sheet;
 mod receive;
 mod vault_keys;
 
@@ -1300,7 +1301,12 @@ fn name_its_holder_is_on_keys_not_held_here_and_opens_on_the_kept_name() {
         wallet: id(),
         field: Field::Holder(fps[n]),
     };
-    assert!(holders(&open) == [(vec![], 0), (vec![holder(1)], 0), (vec![holder(2)], 0)]);
+    // With a vault open its holder's check is kept too.
+    let kept_here = |n: usize| {
+        let key = fps[n];
+        vec![holder(n), Press::KeyChecked { wallet: id(), key }]
+    };
+    assert!(holders(&open) == [(vec![], 0), (kept_here(1), 0), (kept_here(2), 0)]);
     assert!(holders(&shut) == [(vec![], 0), (vec![], 1), (vec![], 1)]);
     let cx = open.ctx();
     let mut state = came(&cx);

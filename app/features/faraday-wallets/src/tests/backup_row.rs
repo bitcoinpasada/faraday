@@ -115,7 +115,7 @@ fn a_place_checked_over_a_year_ago_is_marked_and_named_on_the_card() {
 const KEPT: &str = "seeds 1000\nplaces 3\nsplit 1\nwallet 1000\nsoftware 01100\nform 10\nomit 1\nvault 0 100\nsticks 0 000\nxorold 0 01010100,01010101\nslip39old 0 5 0 1 2/3:0,1,2\nspot place0 w0 share0\nspot place1 share1 xork0.01010101\nspot place2 share2 slipk0.5.0.1\nspot files wallet\n";
 
 /// Invariant: On the chart a kept old Seed XOR part and a kept old SLIP-39 share carry the number Back up gives them, and each place says what it gives whoever finds it alone.
-/// Regression: The part was named by a fingerprint Back up never shows, so the person could not tell which sheet to destroy (main f8c207ab9); or a place said nothing of what a finder gets.
+/// Regression: The part was named by a fingerprint Back up never shows, so the person could not tell which sheet to destroy; or a place said nothing of what a finder gets (main f8c207ab9).
 /// Owner: app
 #[test]
 fn a_kept_old_part_has_back_ups_number_and_each_place_says_what_it_gives() {
