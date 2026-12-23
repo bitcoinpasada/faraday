@@ -7,8 +7,8 @@ use faraday_present::Pressed as _;
 use faraday_strings::EN;
 use faraday_text::Text;
 
+use super::multisig_pick::multisig_page;
 use super::multisig_pick::{one_key, savings};
-use super::multisig_setup::multisig_page;
 use super::restore_load_wallet::on_files_with;
 use super::{AppPress, Press, Run, files_press, has};
 

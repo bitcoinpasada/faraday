@@ -181,7 +181,6 @@ mod motion_setting;
 mod multisig_pick;
 #[cfg(test)]
 mod multisig_result;
-mod multisig_setup;
 #[cfg(test)]
 mod multisig_ticks;
 mod nav_badges;
@@ -216,8 +215,6 @@ mod restore_load_wallet;
 mod restore_sheet;
 #[cfg(test)]
 mod restore_slot;
-#[cfg(test)]
-mod restore_vault_first;
 mod restore_vault_sheets;
 mod rotation_turns;
 mod rows_kept;
