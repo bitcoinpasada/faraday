@@ -1,7 +1,6 @@
 //! Another signer's copy of the spend under way, in Files: its signatures go to that spend.
 
 use faraday_files_area::{FilesPress, Offer};
-use faraday_strings::EN;
 
 use super::decode_ways::with_inbox_bytes;
 use super::files_menu_offers::{offer, to_files};
@@ -30,11 +29,12 @@ fn a_copy_in_files_gives_its_signature_to_the_open_spend() {
     let under = |run: &mut Run, signatures: &str| {
         home(run);
         run.rest();
-        let count = faraday_strings::fill(EN.home_job_of_signatures, &[signatures, "2"]);
+        // How many it needs is not known here: its wallet is not loaded.
+        let count = format!("{signatures} of ");
         let lines = run.texts();
         lines
             .windows(2)
-            .any(|l| l[0] == "pay.psbt" && l[1] == count.as_str())
+            .any(|l| l[0] == "pay.psbt" && l[1].starts_with(&count))
     };
     to_files(&mut run);
     assert!(offered(&run).is_empty(), "no spend is open");
