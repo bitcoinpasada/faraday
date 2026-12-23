@@ -2,9 +2,11 @@
 //! session pane's Waiting band (`docs/SESSION-PANE.md` §1, `main`'s `home_jobs`): the frame asks
 //! each owner for its fact and hands the whole to the pages that draw it.
 
-use faraday_kernel::View;
-use faraday_kernel::session::{FileMenu, Jobs, Written};
+use faraday_kernel::session::{FileKind, FileMenu, Jobs, Written};
+use faraday_kernel::vaults::{Currency, Wrote, currency};
+use faraday_kernel::{FileId, View};
 use faraday_text::Text;
+use faraday_wallets_area::{BackupsReceipt, BackupsVisit};
 
 use crate::State;
 
@@ -13,7 +15,6 @@ impl State {
     /// hold, as the frame hands them to Home and the session pane.
     #[must_use]
     pub fn jobs(&self, view: &View<'_>) -> Jobs {
-        use faraday_kernel::session::FileKind;
         let session = view.session;
         let spend = self.signing.spending().map(|under| {
             let source = self
@@ -86,27 +87,25 @@ impl State {
     }
 }
 
-/// The first vault file changed since it was written, by the name it goes by (`main`'s
-/// `vault_changed`, Home's lead rule 6): each vault file of Files by the one rule
-/// (`vaults::currency`), from the hashes taken when the files came in. The file's name is its
-/// open vault's, else the one the app remembers its vault by, else the file's.
-pub(crate) fn changed_vault(
+/// Each vault file of Files and where it stands against what was written to a stick, by the one
+/// rule (`vaults::currency`), from the hashes taken when the files came in.
+pub(crate) fn vault_files(
     view: &View<'_>,
     receipt: Option<&faraday_stick_visit::Receipt>,
-) -> Option<Text> {
-    use faraday_kernel::session::FileKind;
-    use faraday_kernel::vaults::{Currency, Wrote, currency};
+) -> Vec<(FileId, Currency)> {
     let (session, vaults) = (view.session, view.vaults);
-    let (sources, standings) = (vaults.open_sources(), vaults.standings());
+    let standings = vaults.standings();
     session
         .inbox()
         .iter()
         .map(|f| (f, false))
         .chain(session.outbox().iter().map(|f| (f, true)))
         .filter(|(f, _)| f.kind == FileKind::Vault)
-        .find_map(|(f, outbox)| {
-            let open = sources.iter().position(|id| *id == f.id);
-            let changed = open
+        .map(|(f, outbox)| {
+            // Every copy of an open vault with changes is behind it, not only the file it was
+            // opened from.
+            let changed = vaults
+                .open_at(f.id)
                 .and_then(|i| standings.get(i))
                 .is_some_and(|s| s.changed);
             let sha = vaults.file_sha(f.id);
@@ -121,19 +120,58 @@ pub(crate) fn changed_vault(
                 })
             });
             let on_stick = vaults.file_on_stick(f.id);
-            if currency(changed, outbox, wrote, on_stick) != Currency::Changed {
-                return None;
-            }
-            let remembered = vaults
-                .files_kept()
-                .iter()
-                .find(|k| k.file == f.id)
-                .map(|k| k.name.clone());
-            Some(
-                open.and_then(|i| vaults.open_names().get(i))
-                    .cloned()
-                    .or(remembered)
-                    .unwrap_or_else(|| f.name.clone()),
-            )
+            (f.id, currency(changed, outbox, wrote, on_stick))
         })
+        .collect()
+}
+
+/// The first vault file changed since it was written, by the name it goes by (`main`'s
+/// `vault_changed`, Home's lead rule 6), of [`vault_files`]. The file's name is its open vault's,
+/// else the one the app remembers its vault by, else the file's.
+pub(crate) fn changed_vault(
+    view: &View<'_>,
+    receipt: Option<&faraday_stick_visit::Receipt>,
+) -> Option<Text> {
+    let (session, vaults) = (view.session, view.vaults);
+    let (id, _) = vault_files(view, receipt)
+        .into_iter()
+        .find(|(_, stands)| *stands == Currency::Changed)?;
+    let open = vaults.open_at(id);
+    let remembered = vaults.files_kept().iter().find(|k| k.file == id);
+    let file = || {
+        let mut all = session.inbox().iter().chain(session.outbox());
+        all.find(|f| f.id == id).map(|f| f.name.clone())
+    };
+    open.and_then(|i| vaults.open_names().get(i))
+        .cloned()
+        .or_else(|| remembered.map(|k| k.name.clone()))
+        .or_else(file)
+}
+
+impl State {
+    /// What the last stick visit left, for the Backups page ([`visit_of`]).
+    pub(crate) fn visit(&self, view: &View<'_>) -> BackupsVisit {
+        visit_of(view, self.files.last_write())
+    }
+}
+
+/// What a stick visit whose write left `receipt` tells the Backups page: the files it wrote, those
+/// that failed left out, and where each vault file stands.
+pub(crate) fn visit_of(
+    view: &View<'_>,
+    receipt: Option<&faraday_stick_visit::Receipt>,
+) -> BackupsVisit {
+    BackupsVisit {
+        receipt: receipt.map(|r| BackupsReceipt {
+            label: r.label.clone(),
+            time: r.at,
+            files: r
+                .files
+                .iter()
+                .filter(|f| f.failed.is_none())
+                .map(|f| (f.name.clone(), true))
+                .collect(),
+        }),
+        files: vault_files(view, receipt),
+    }
 }

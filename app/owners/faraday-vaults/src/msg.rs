@@ -167,12 +167,15 @@ pub enum Msg {
     #[withheld]
     KeyPending(faraday_keys::vault::VaultId, FileId),
     /// The job that works out the fingerprints of an open vault's key records answered, for the
-    /// vault at the version it was read at: the keys, and which are a session wallet's.
+    /// vault at the version it was read at: the keys, the seeds they are, and which are a session wallet's.
     #[withheld]
     KeysRead(
         faraday_keys::vault::VaultId,
         u64,
-        Vec<faraday_kernel::vaults::VaultKey>,
+        (
+            Vec<faraday_kernel::vaults::VaultKey>,
+            Vec<faraday_kernel::vaults::KnownKey>,
+        ),
         Vec<(usize, faraday_kernel::WalletId)>,
     ),
 }

@@ -14,11 +14,13 @@ use crate::lock::{AtLock, Holds};
 use crate::message::Public;
 
 mod amounts;
+mod contents;
 mod held;
 mod needs;
 mod wallet_copy;
 
 pub use amounts::{AMOUNTS_CAP, Amounts, SignedAmounts};
+pub use contents::{KnownKey, KnownWallet, Remembered, VaultHolds};
 pub use held::{
     Known, KnownRecord, Name, SetName, Unread, VaultRecord, fingerprint, read_vault, share_digest,
     vault_holds, vault_others, wallet_same,
@@ -276,6 +278,16 @@ pub trait Read {
     /// while drawing). `None` where no open vault keeps one, and outside the vault owner.
     fn kept_plan(&self, _wallet: crate::handle::WalletId) -> Option<&KeptPlan> {
         None
+    }
+    /// What open vault `_vault` holds now, changes not sealed among it, as read when a vault or
+    /// the session changed (never worked out while drawing). `None` outside the vault owner.
+    fn contents_of(&self, _vault: VaultId) -> Option<&VaultHolds> {
+        None
+    }
+    /// The vaults seen since power-on that are not open now, with what the file of each holds.
+    /// Empty outside the vault owner.
+    fn remembered(&self) -> Vec<Remembered<'_>> {
+        Vec::new()
     }
 }
 

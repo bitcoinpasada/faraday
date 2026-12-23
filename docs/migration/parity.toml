@@ -1476,3 +1476,8 @@ held = "read: kit/faraday-atoms/src/stepper.rs, `Ui::stepper`, which draws every
 [[fix]]
 commit = "e00205b22"
 held = "gone: the line is the kit's `Block::Heading` (faraday-backup-flow present.rs), which takes words and no colour; the kit inks it as text (faraday-organisms content.rs, OnSurfaceVariant), and a link is a block of its own"
+
+# Backups' place rows were 28 units tall, below the touch target.
+[[fix]]
+commit = "3900930e7"
+held = "gone: a place's row on Backups is the kit's row (faraday-backups-list page.rs place_row, a RowModel), whose height is the row organism's and never the page's"

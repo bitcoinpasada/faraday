@@ -99,6 +99,9 @@ pub struct Spot {
     pub tag: Tag,
     /// The seeds whose copy by hand it keeps, by fingerprint; for a vault, the seeds sealed in it.
     pub copies: Vec<[u8; 4]>,
+    /// The vault is to hold something no seed's id tells (a passphrase alone, a share): its line
+    /// is not known.
+    pub untold: bool,
     /// The public files it holds, by name.
     pub files: Vec<Text>,
     /// The start of the names of the seed files it holds.

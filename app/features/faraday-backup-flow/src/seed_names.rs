@@ -1,4 +1,4 @@
-//! What a seed's files are called on a stick.
+//! Whether a file on a stick is one of a seed's, by the names a seed's files go by.
 
 use faraday_plan::What;
 use faraday_present::wallet_files::seed_stick_name;
