@@ -691,7 +691,7 @@ idle or ended.
   and the leak crate's `flows` match over the device composite's features has no wildcard arm, so
   a new feature does not compile there until it has one or a line saying it holds no secret.
   Held by the compiler, over `faraday_device::frame::Child` in `tests/leaks/areas.rs`, which
-  carries `main`'s. **Open:** the features that match names as holding a secret no flow walks yet.
+  carries `main`'s.
 - **Rule TS19.** The path the impact rule `keys.new-reveal` names is the leak crate's
   `tests/leaks/reveals.rs`; section 09 gives the crate's directory. The file matches
   `faraday_keys::Reveal` (and its `Part`) with no wildcard and names each arm's flows.

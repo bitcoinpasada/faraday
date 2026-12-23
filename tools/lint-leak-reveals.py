@@ -33,20 +33,7 @@ KEYS = ROOT / "core/faraday-keys/src/session.rs"
 # (function, part). The lint says what is left here, and fails when one of
 # these gets a flow, so the entry is removed.
 GAPS = {
-    ("flows", "SeedQr"): "no flow yet: Back up's copy item asks it at Show the SeedQR (faraday-backup copy.rs); a flow needs a wallet made by presses and walked to its checklist's copy item in the leaks harness",
-    ("flows", "CopyByHand"): "no flow yet: Back up's copy item asks it for Show the seed (faraday-backup copy.rs); a flow needs a wallet made by presses and walked to its checklist's copy item in the leaks harness",
     ("flows", "KefCode"): "nothing on next asks it: no crate outside faraday-keys builds Reveal::KefCode (the backup checklist's KefCode is an item's kind, no reveal)",
-    ("vault_entry", "ScanKey"): "no flow yet: Silent payments asks it of a vault's scan key record, and no test vault holds one; a vault fixture with one and the Silent payments route are needed",
-    ("outbox_file", "Words"): "no flow yet: a vault key's words written to a file let out to the Outbox; the Outbox is carried over a lock by design and the fixtures keep a written file's bytes on the scanned thread, so a flow needs the scan to tell the fixtures' blocks from the app's",
-    ("outbox_file", "SeedQr"): "no flow yet: Back up's seeds' files let a seed's SeedQR picture out to the Outbox beside its words (faraday-backup seed_files.rs); as Words, the carried Outbox and the fixtures' own copy need the scan to tell the fixtures' blocks from the app's",
-    ("outbox_file", "KeyFile"): "no flow yet: a vault's key file let out to the Outbox; as Words, the carried Outbox and the fixtures' own copy need the scan to tell the fixtures' blocks from the app's",
-    ("outbox_file", "Revocation"): "no flow yet: a GPG key's kept revocation certificate exported to the Outbox (Export the kept revocation); as Words, the carried Outbox and the fixtures' own copy need the scan to tell the fixtures' blocks from the app's",
-    ("outbox_file", "ScanKey"): "no flow yet: Silent payments lets the scan key and the sp() descriptor out to the Outbox as files; as Words, the carried Outbox and the fixtures' own copy need the scan to tell the fixtures' blocks from the app's",
-    ("outbox_file", "NodeKey"): "no flow yet: Lightning node key lets the node key out to the Outbox as a file; as Words, the carried Outbox and the fixtures' own copy need the scan to tell the fixtures' blocks from the app's",
-    ("backup_stick", "Words"): "no flow yet: the words of a vault key saved to a stick; a fixture stick (a folder of the kit) keeps the written file's bytes on the scanned thread, so a flow needs the scan to tell the fixtures' blocks from the app's",
-    ("backup_stick", "Passphrase"): "no flow yet: Back up lets a seed's passphrase out to the stick the plan keeps it on, under its own hold (faraday-backup plain_files.rs); as Words, the fixtures' own copy needs the scan to tell the fixtures' blocks from the app's",
-    ("backup_stick", "SeedQr"): "no flow yet: Back up lets a seed's SeedQR picture out to the stick the plan keeps it on, under its own hold (faraday-backup plain_files.rs); as Words, the fixtures' own copy needs the scan to tell the fixtures' blocks from the app's",
-    ("backup_stick", "Codex32"): "no flow yet: Back up lets a key's codex32 string out to the stick the plan keeps it on, as text or as its Codex32QR, under its own hold (faraday-backup plain_files.rs); as Words, the fixtures' own copy needs the scan to tell the fixtures' blocks from the app's",
 }
 LEAKS = ROOT / "tools/faraday-leaks/tests/leaks"
 KEYS_SRC = ROOT / "core/faraday-keys/src"

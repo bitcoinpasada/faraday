@@ -22,7 +22,7 @@ use faraday_port::values::{Pace, Point};
 
 use crate::facts::{Lent, build_view, frame_view, show_of};
 use crate::queue::Item;
-use crate::root::{Root, Tops};
+use crate::root::{Addr, Root, Tops};
 use crate::runtime::{Phase, Runtime};
 use crate::seen::Mark;
 
@@ -2246,7 +2246,17 @@ impl<R: Root> Runtime<R> {
     /// before goes (04 §12.6.2).
     fn pressed(&mut self, press: R::Press) {
         self.note_press(&press);
-        self.queue.push(Item::Msg(R::press(press)));
+        let to = R::press(press);
+        self.before_press(&to);
+        self.queue.push(Item::Msg(to));
+    }
+
+    /// What the root sends before a press's own message.
+    fn before_press(&mut self, to: &Addr<R>) {
+        let first = Tops::lend(&self.tops).and_then(|tops| self.root.before_press(&tops, to));
+        if let Some(first) = first {
+            self.queue.push(Item::Msg(first));
+        }
     }
 
     /// A control of the last frame pressed: its press, and after it the one the on-screen
@@ -2266,7 +2276,9 @@ impl<R: Root> Runtime<R> {
     /// completed hold lent (`Ctx::hold`, 05 R21a).
     fn pressed_held(&mut self, press: R::Press) {
         self.note_press(&press);
-        self.queue.push(Item::Held(R::press(press)));
+        let to = R::press(press);
+        self.before_press(&to);
+        self.queue.push(Item::Held(to));
     }
 
     fn note_press(&mut self, press: &R::Press) {

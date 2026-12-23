@@ -405,6 +405,12 @@ pub fn string_vault(label: &str, id: u8, string: &str, key: [u8; 4]) -> Result<V
     vault_filled(label, id, |store, v| store.insert(v, record).is_some())
 }
 
+/// The private keys (PK, KEK, db, PKCS #8 DER) of the Secure Boot records that vault file `file`
+/// under the test vault's passphrase holds, for a test that looks for them in memory.
+pub fn secure_boot_private(file: &[u8]) -> Result<Vec<Vec<u8>>, KitError> {
+    Ok(vault::secure_boot_private(file)?)
+}
+
 /// What vault file `file` under the test vault's passphrase keeps of a backup, a line for each
 /// record as the file holds it, sorted: `words` (then `+` and the passphrase or extension stored
 /// with them, and `, a child` where the record names the key it comes from), `passphrase`, `string`,
@@ -538,6 +544,11 @@ pub fn gpg_to_restore() -> Result<(Vec<u8>, String), KitError> {
 /// The GPG key [`gpg_vault`] holds: its armoured public certificate and its paperkey's text.
 pub fn gpg_held_to_restore() -> Result<(Vec<u8>, String), KitError> {
     Ok(vault::gpg_held_to_restore()?)
+}
+
+/// The revocation certificate kept with the GPG key [`gpg_vault`] holds, as the text of its file.
+pub fn gpg_held_revocation() -> Result<String, KitError> {
+    Ok(vault::gpg_held_revocation()?)
 }
 
 /// A vault under the test vault's passphrase holding one GPG key.
