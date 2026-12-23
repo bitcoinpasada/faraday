@@ -1533,7 +1533,6 @@ version = "0.0.0"
 dependencies = [
  "faraday-entropy",
  "faraday-port",
- "serde_json",
  "zeroize",
 ]
 

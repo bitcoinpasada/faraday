@@ -46,13 +46,9 @@ pub(crate) enum Stage {
     /// At rest.
     #[default]
     Idle,
-    /// Tumbling, since this time: the one die's click's values are
-    /// entered, and it shows faces until it lands on the last; the five
-    /// dice's land at the tumble's end.
+    /// Tumbling, since this time: the click's values are entered, and it
+    /// shows faces until it lands on the last.
     Tumble(u64),
-    /// The five dice's values landed at this time; their next tumble
-    /// waits.
-    Pause(u64),
 }
 
 /// Whether a result's values came from the roller.

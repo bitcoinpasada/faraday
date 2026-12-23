@@ -70,6 +70,9 @@ pub enum Own {
         /// The fingerprint of the key loaded, or why none is loaded.
         answer: Result<Fingerprint, VaultKeyRefusal>,
     },
+    /// The codex32 identifiers the parent knows other sets by, Add a key's strings' and the
+    /// backup in progress's: a set made here draws none of them.
+    Others(Vec<[u8; 4]>),
     /// The session dropped the source held.
     Forgot,
     /// A key or a press on the text field of the ways in, which types the aezeed's words or a

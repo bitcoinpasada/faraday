@@ -140,6 +140,13 @@ impl State {
         (&self.backup, &self.backup_flow)
     }
 
+    /// The identifiers of the codex32 sets the backup in progress places, which the keys area's
+    /// makers take none of. A lookup.
+    #[must_use]
+    pub fn plan_codex32(&self) -> Vec<[u8; 4]> {
+        self.backup.codex32_identifiers()
+    }
+
     /// Whether a GPG key's backup flow is in progress, which Tools' GPG key tile resumes.
     #[must_use]
     pub fn gpg_resumable(&self) -> bool {

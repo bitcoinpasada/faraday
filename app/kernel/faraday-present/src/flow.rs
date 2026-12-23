@@ -346,6 +346,49 @@ pub struct Question<P> {
     pub close: P,
 }
 
+impl<P: Clone> Question<P> {
+    /// The question as a basic dialog, each press sent as `own` makes it: the one place it is
+    /// laid out, for a flow's card and for a sheet that asks.
+    #[must_use]
+    pub fn dialog<'s, Q: Clone>(self, own: impl Fn(P) -> Q) -> DialogModel<'s, Q> {
+        let close = own(self.close);
+        DialogModel {
+            sheet: SheetModel {
+                head: None,
+                body: Content(
+                    core::iter::once(Block::Headline(shown(self.head)))
+                        .chain(self.lines.into_iter().map(|line| {
+                            Block::Para(FlowText {
+                                runs: vec![(Shown::made(line), false)],
+                                role: BODY_M,
+                            })
+                        }))
+                        .collect(),
+                ),
+                foot: ButtonsModel::row(
+                    self.answers
+                        .into_iter()
+                        .map(|(label, press)| ButtonModel {
+                            label: Shown::plain(label),
+                            style: Style::Text,
+                            offered: Offered::Yes(own(press)),
+                            chosen: false,
+                            icon: None,
+                        })
+                        .collect(),
+                ),
+                beside: Some(close.clone()),
+                close: faraday_organisms::Close::Press(close),
+                scroll: Anchor {
+                    scope: "flow question",
+                    n: 0,
+                },
+            },
+            want: 0.0,
+        }
+    }
+}
+
 /// One line of Your choices, worded: the answer, and the face it is set in.
 pub struct ChoiceLine {
     /// The answer.
@@ -1090,41 +1133,7 @@ where
             (own(line.save), FlowPress::Own(line.cancel)),
         )));
     } else if let Some(q) = inner.question(view, show) {
-        let own = |p: <F as ShowFlow>::Press| FlowPress::Own(p);
-        model = model.with_asking(Box::new(DialogModel {
-            sheet: SheetModel {
-                head: None,
-                body: Content(
-                    core::iter::once(Block::Headline(shown(q.head)))
-                        .chain(q.lines.into_iter().map(|line| {
-                            Block::Para(FlowText {
-                                runs: vec![(Shown::made(line), false)],
-                                role: BODY_M,
-                            })
-                        }))
-                        .collect(),
-                ),
-                foot: ButtonsModel::row(
-                    q.answers
-                        .into_iter()
-                        .map(|(label, press)| ButtonModel {
-                            label: Shown::plain(label),
-                            style: Style::Text,
-                            offered: Offered::Yes(own(press)),
-                            chosen: false,
-                            icon: None,
-                        })
-                        .collect(),
-                ),
-                beside: Some(own(q.close.clone())),
-                close: faraday_organisms::Close::Press(own(q.close)),
-                scroll: Anchor {
-                    scope: "flow question",
-                    n: 0,
-                },
-            },
-            want: 0.0,
-        }));
+        model = model.with_asking(Box::new(q.dialog(FlowPress::Own)));
     } else if let Some(notice) = inner.notice_line(view, show) {
         let press = FlowPress::Own(notice.press.clone());
         model = model.with_asking(Box::new(DialogModel {
