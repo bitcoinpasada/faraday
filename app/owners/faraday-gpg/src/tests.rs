@@ -9,7 +9,7 @@ use std::sync::OnceLock;
 use faraday_app_test::{TestView, seen, test_compute};
 use faraday_crypto::Zeroizing;
 use faraday_kernel::reveal::Answer;
-use faraday_kernel::{AtLock, Ctx, Edits, Feature, Notice, route, vaults};
+use faraday_kernel::{Ctx, Edits, Feature, Notice, route, vaults};
 use faraday_keys::gpg::{Made, create};
 use faraday_keys::job::StretchJob;
 use faraday_keys::vault::{OpenVaults, SEAL_RANDOM_LEN, VaultId, gpg_field};
@@ -23,7 +23,7 @@ use faraday_text::secret::SecretText;
 use faraday_vault::Cost;
 
 use crate::rules::{self, Unusable};
-use crate::{Fault, Gpg, Msg, Out, Press, Refusal, State};
+use crate::{Gpg, Msg, Out, Press, Refusal, State};
 
 mod backup;
 mod codes;

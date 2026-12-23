@@ -3,8 +3,8 @@ use faraday_keys::vault::gpg_facts;
 use faraday_organisms::content::{Block, Content, EmptyModel};
 use faraday_organisms::sheet::{DialogModel, Head, HeadTone, SheetModel};
 use faraday_organisms::{
-    ButtonModel, ButtonsModel, CautionModel, Close, FieldModel, HoldModel, HoldTone, Icon, KeyFn,
-    Offered, PublicField, RevealForm, RowModel, Shown, Style, Typing,
+    ButtonModel, ButtonsModel, CautionModel, Close, FieldModel, HoldModel, HoldTone, Icon, Offered,
+    RevealForm, RowModel, Shown, Style,
 };
 use faraday_pgp::{fingerprint_text, utc_date};
 use faraday_port::Text;

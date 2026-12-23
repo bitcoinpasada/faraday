@@ -44,7 +44,7 @@ pub(crate) fn signature(facts: &GpgFacts, w: &Written) -> PublicCode {
         whole: false,
         caution: None,
         wallet: None,
-        name: Text::formatted(format_args!("{}.asc.png", w.file)),
+        name: Text::fill("{}.asc.png", &[&w.file]),
         lines: vec![
             Text::fill(EN.gpg_signs, &[&w.file]),
             Text::fill(EN.gpg_signer_line, &[&by]),
