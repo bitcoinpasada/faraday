@@ -627,7 +627,7 @@ Input does not pass through `Root::fact`:
 
 | Input | Reaches |
 |---|---|
-| `Input::Touch`, `Hover` | the message of the frame's hit target (V3) |
+| `Input::Touch`, `Hover` | the message of the frame's hit target (V3); a move with no button down sends one only over the area a page declares takes them (Pointer and keys' on Add randomness: `Ui::takes_moves`, `FrameOut::move_over`), and one as it leaves it |
 | `Input::Scroll`, `Wheel`, `ScrollEnd` | the runtime's motion; no message (section 04) |
 | `Input::Key` | section 04's reach order (the focused hit, then the frame's keys), then `Root::input` |
 | `Input::Back`, `Forward` | `Root::input`, to the shown frame's `Nav` (§4.3) |

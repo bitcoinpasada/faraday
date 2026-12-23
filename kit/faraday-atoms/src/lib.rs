@@ -29,6 +29,7 @@ pub mod line;
 pub mod mark;
 pub mod measured;
 pub mod motion;
+pub mod moves;
 pub mod offered;
 pub mod pill;
 pub mod progress;

@@ -570,6 +570,8 @@ pub(crate) struct Painted<R: Root> {
     /// The field a drag went down on, while the drag selects its characters (TEXT-CURSOR); a drag
     /// elsewhere pans.
     drag_field: Option<R::Press>,
+    /// The pointer was last over the area that takes its moves (Pointer and keys').
+    moving_over: bool,
     /// The field press that last placed a caret and the frame clock then, while a second press
     /// on it would be a double press (TEXT-CURSOR).
     placed_last: Option<(R::Press, u64)>,
@@ -672,6 +674,7 @@ impl<R: Root> Painted<R> {
             bar: None,
             drag_last: None,
             drag_field: None,
+            moving_over: false,
             placed_last: None,
             touch_from: None,
             motion_ms: None,
@@ -2280,6 +2283,24 @@ impl<R: Root> Runtime<R> {
         }
     }
 
+    /// The pointer moved with no button down: the area that takes its moves is told where, and once
+    /// that it left. No note is cleared, as a move presses nothing.
+    fn moved(&mut self, at: Option<Point>) {
+        let Some(out) = self.frame.out.as_ref().filter(|_| !self.frame.pointer.down) else {
+            return;
+        };
+        let over = at.and_then(|p| out.move_over((p.x, p.y)));
+        let was = std::mem::replace(&mut self.frame.moving_over, over.is_some());
+        let sent = match over {
+            Some(press) => Some(press),
+            None if was => out.move_off(),
+            None => None,
+        };
+        if let Some(press) = sent {
+            self.queue.push(Item::Msg(R::press(press)));
+        }
+    }
+
     /// A touch: the press goes down on the hit under it, and is sent when the contact lifts on
     /// the same hit (R9: against the last frame handed out, the one the person saw). A contact
     /// that moves past the slop is a pan of the region it went down in and presses nothing.
@@ -2870,6 +2891,7 @@ impl<R: Root> Runtime<R> {
                     .at
                     .is_some_and(|p| self.bar_strip_at(p).is_some());
                 self.frame.pointer.at = at;
+                self.moved(at);
                 if before != at.is_some_and(|p| self.bar_strip_at(p).is_some()) {
                     self.frame.want();
                 }

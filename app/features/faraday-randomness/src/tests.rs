@@ -292,7 +292,7 @@ fn a_late_or_failed_camera_answer_leaves_the_camera_to_its_holder() {
     assert_eq!(state.stream, crate::state::Stream::On(stream()));
 }
 
-/// Invariant: Pointer and keys is refused where the product does not offer it; where it is, keys typed on it are batched and added when the source is left, the page is left or a batch fills.
+/// Invariant: Pointer and keys is refused where the product does not offer it; where it is, the pointer's moves and the keys typed on it are batched and added when the pointer leaves its area, the source is left, the page is left or a batch fills.
 /// Regression: The source opens where none is offered, or the events typed are lost on leaving.
 /// Owner: app
 #[test]
@@ -316,6 +316,21 @@ fn pointer_and_keys_is_offered_by_the_product_and_flushed_on_leaving() {
     let batches = given(press(&mut state, &view, Press::Source(OwnSource::Dice)));
     assert_eq!(batches.len(), 1);
     assert_eq!((batches[0].0, batches[0].1), (OwnSource::PointerKeys, 3));
+
+    // The pointer's moves over the area count as the keys do, and leaving the area adds them; a
+    // move while another source is chosen is nothing.
+    let to = |at| Press::Moved(at);
+    assert!(given(press(&mut state, &view, to(Some((4, 4))))).is_empty());
+    assert!(given(press(&mut state, &view, to(None))).is_empty());
+    let _ = press(&mut state, &view, Press::Source(OwnSource::PointerKeys));
+    for x in 0..5 {
+        assert!(given(press(&mut state, &view, to(Some((x, 7))))).is_empty());
+    }
+    let batches = given(press(&mut state, &view, to(None)));
+    assert_eq!(
+        batches.iter().map(|b| (b.0, b.1)).collect::<Vec<_>>(),
+        vec![(OwnSource::PointerKeys, 5)]
+    );
 
     // A full batch is added as it fills; the page being left adds the rest.
     let _ = press(&mut state, &view, Press::Source(OwnSource::PointerKeys));

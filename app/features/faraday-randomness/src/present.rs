@@ -281,7 +281,11 @@ fn pad<'s>(state: &State, view: &View<'_>, page: &Own, blocks: &mut Vec<Block<'s
             }));
         }
         OwnSource::PointerKeys => {
-            blocks.push(para(Shown::plain(EN.own_pointer_keys_area)));
+            blocks.push(Block::Pad(PadModel::Moves {
+                label: Shown::plain(EN.own_pointer_keys_area),
+                press: Press::Area,
+                to: Press::Moved,
+            }));
             let (moves, keys) = page.pointer_keys();
             let taken = fill(
                 EN.own_pointer_keys_taken,
