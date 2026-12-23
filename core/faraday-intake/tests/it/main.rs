@@ -10,6 +10,7 @@ mod one_classifier;
 mod secret_text;
 mod seed_codes;
 mod split_seed;
+mod text_search;
 mod wallet_bare_xpub;
 mod wallet_files;
 mod wallet_files_other;

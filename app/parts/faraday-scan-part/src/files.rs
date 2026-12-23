@@ -4,6 +4,7 @@
 //! text, a comment or a JSON member the readers skip.
 
 use faraday_bip::bip39::Language;
+use faraday_bip::slip39;
 use faraday_crypto::work::Compute;
 use faraday_kernel::session::FileKind;
 use faraday_text::Text;
@@ -132,11 +133,13 @@ fn line_is_secret(c: &Compute, l: &str) -> bool {
                 || faraday_intake::is_otpauth_migration(t)
                 || faraday_intake::part_of(t).is_some())
     };
-    is(bare(l)) || fragments(bare(l)).any(is)
+    let line = bare(l);
+    // A fragment as long as the line is the line, which was just asked.
+    is(line) || fragments(line).filter(|f| f.len() < line.len()).any(is)
 }
 
-/// Costs a `line_is_secret` on each line, a seed part's parse of each
-/// two or three lines joined, and a `words_across` over the lines.
+/// Costs a `line_is_secret` on each line, a seed part's parse of each two or three lines that
+/// have the words of a share together, and a `words_across` over the lines.
 /// Whether `lines` hold a secret: a line that is one or has one in it, a
 /// SLIP-39 share wrapped over lines, or a seed's words among other text,
 /// punctuation read as a space.
@@ -149,10 +152,18 @@ pub(crate) fn lines_hold_secret(c: &Compute, lines: &[&str]) -> bool {
         .map(|l| bare(l))
         .filter(|l| !l.is_empty())
         .collect();
+    // Lines joined have a space between them, which no codex32 string has, so they can be a
+    // SLIP-39 share alone, and that only with as many words as one has.
+    let counts: Vec<usize> = bares
+        .iter()
+        .map(|l| l.split_ascii_whitespace().count())
+        .collect();
     for n in [2, 3] {
-        for w in bares.windows(n) {
-            let joined = Text::joined(w, " ");
-            if faraday_intake::part_of(joined.as_str()).is_some() {
+        for (w, counts) in bares.windows(n).zip(counts.windows(n)) {
+            let share = slip39::MIN_WORDS..=slip39::MAX_WORDS;
+            if share.contains(&counts.iter().sum())
+                && faraday_intake::part_of(Text::joined(w, " ").as_str()).is_some()
+            {
                 return true;
             }
         }
@@ -173,14 +184,13 @@ pub(crate) fn lines_hold_secret(c: &Compute, lines: &[&str]) -> bool {
     words_across(spaced.iter().map(Text::as_str))
 }
 
-/// Costs `slip39::index_of` for each word of 4 to 8 letters, and a
+/// Costs `slip39::index_in_text` for each word of 4 to 8 letters, and a
 /// checksum for each of the 14 lengths at every word of a run (a run past
 /// 48 is dropped). Whether the words among `parts` hold a SLIP-39 share:
 /// a run of consecutive list words in any case, broken by any other
 /// token (a place number does not break it), whose last 20 to 33 are a
 /// share, however many lines it is over.
 fn slip39_across<'a>(parts: impl Iterator<Item = &'a str>) -> bool {
-    use faraday_bip::slip39;
     let mut run = faraday_crypto::Zeroizing::new(Vec::<u16>::with_capacity(slip39::MAX_WORDS));
     let mut seen = 0usize;
     for part in parts {
@@ -193,7 +203,7 @@ fn slip39_across<'a>(parts: impl Iterator<Item = &'a str>) -> bool {
                 low.make_ascii_lowercase();
                 std::str::from_utf8(&low[..w.len()])
                     .ok()
-                    .and_then(slip39::index_of)
+                    .and_then(slip39::index_in_text)
             } else {
                 None
             };
@@ -348,14 +358,15 @@ fn words_across_in(lang: Language, parts: &[Text]) -> bool {
     false
 }
 
-/// Costs a parse of the words in each list that holds half of them. Whether `words` (as
+/// Costs what [`seed_mnemonic`] costs. Whether `words` (as
 /// [`faraday_intake::file_words`] gives them) are a seed in any list the
 /// device imports: English as typed, any other as a sentence is parsed.
 fn seed_in_words(c: &Compute, words: &str) -> bool {
     seed_mnemonic(c, words).is_some()
 }
 
-/// Costs a parse of the words in each list that holds half of them. The
+/// Costs a `faraday_intake::is_mnemonic_in_text` in each list that holds half of the words, and a
+/// parse in the one they are a seed of. The
 /// seed `words` hold (as [`faraday_intake::file_words`] gives them) and
 /// is read in, found as [`seed_in_words`] finds it.
 pub fn seed_mnemonic(c: &Compute, words: &str) -> Option<faraday_bip::bip39::Mnemonic> {
@@ -378,6 +389,7 @@ pub fn seed_mnemonic(c: &Compute, words: &str) -> Option<faraday_bip::bip39::Mne
         .iter()
         .enumerate()
         .filter(|&(at, &l)| l != Language::English && on_list[at] * 2 >= n)
+        .filter(|&(_, &l)| faraday_intake::is_mnemonic_in_text(c, l, words))
         .find_map(|(_, &l)| faraday_keys::words::parse(c, l, words).ok())
 }
 
