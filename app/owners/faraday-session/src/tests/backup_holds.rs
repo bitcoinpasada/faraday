@@ -178,3 +178,29 @@ fn a_written_backup_releases_a_key_that_is_not_here() {
         assert!(is_held(&next, other));
     }
 }
+
+/// Invariant: A backup flow that takes the holds again before its next lock has the vaults told of a key whose copy is written already, so that a vault opened since says no more that it waits; the key is not held by it, and a key that never waited is not told.
+/// Regression: Only a key held then was told, so a vault added to the backup after its sticks were written kept an old mark, and a key restored from it signed nothing.
+/// Owner: app
+#[test]
+fn holds_taken_again_reach_a_key_whose_copy_is_written() {
+    let view = TestView::device().with_selftest_passed();
+    let cx = view.ctx();
+    let mut state = started(&view);
+    let key = add_words(&mut state, &cx, 1);
+    let free = add_seed(&mut state, &cx, 2, 7);
+    let _ = give(&mut state, &cx, 3, Change::Hold(session::Hold(key)));
+    let _ = give(&mut state, &cx, 4, Change::Release(session::Release(key)));
+    let again = Change::HoldToFlow(session::HoldToFlow(vec![key, free]));
+    let fx = give(&mut state, &cx, 5, again);
+    let told: Vec<KeyId> = fx
+        .outs
+        .iter()
+        .filter_map(|o| match o {
+            crate::Out::Shared(Changed::Session(session::Changed::HeldByFlow(k))) => Some(*k),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(told, [key]);
+    assert!(!is_held(&state, key));
+}

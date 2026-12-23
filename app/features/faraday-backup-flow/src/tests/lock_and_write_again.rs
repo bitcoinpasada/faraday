@@ -56,3 +56,31 @@ fn lock_and_write_leaves_a_backup_past_its_lock_as_it_is() {
     assert!(shown.plan != plan, "the new checklist's plan");
     assert!(shown.beside.is_empty(), "the backup that was done is gone");
 }
+
+/// Invariant: Lock and write after a vault was added past the lock has the session give this flow the holds of the wallet's keys again, a key released already among them, before it asks the lock.
+/// Regression: The lock was asked at once, so a vault added with an old mark on the key was sealed as waiting for the backup that wrote it, and a key restored from it signed nothing.
+/// Owner: app
+#[test]
+fn the_lock_of_a_round_takes_the_holds_first() {
+    let view = TestView::device()
+        .with_key(faraday_testkit::test_seeds()[0])
+        .with_key(faraday_testkit::test_seeds()[1]);
+    let cx = view.ctx();
+    let ids = cx.view.session.key_ids();
+    let key = cx.view.session.key(ids[0]).expect("the key").fingerprint;
+    let mut f = past_the_lock(|h| h.held = vec![key]);
+    f.step = Step::Lock;
+    f.live.open = None;
+    let mut fx = seen(f.forward(&cx).unwrap_or_else(|_| panic!("it is taken")));
+    assert!(fx.outs.is_empty(), "no lock before the holds have moved");
+    let (change, reply) = changed(fx.changes.remove(0));
+    assert!(matches!(
+        change,
+        AnyChange::Session(Change::HoldToFlow(session::HoldToFlow(k))) if k == [ids[0]]
+    ));
+    let FlowMsg::Own(own) = reply(Done::Session(session::Done::HoldToFlow(()))).0 else {
+        panic!("the flow's own message");
+    };
+    let fx = seen(f.own(own, &cx));
+    assert!(matches!(fx.outs.as_slice(), [Out::LockAndWrite]));
+}

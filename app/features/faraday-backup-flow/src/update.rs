@@ -352,7 +352,11 @@ impl StepFlow for BackupFlow {
                 Ok(fx)
             }
             // **Lock and write**: the lock is asked of the session; the step does not change
-            // here, the carry moves it on to Write (`reset_for_lock`).
+            // here, the carry moves it on to Write (`reset_for_lock`). A wallet's holds are this
+            // flow's first, in the vault a round added too.
+            Step::Lock if self.step == Step::Lock && self.kind.is_wallet() => {
+                Ok(self.holds_to_flow(cx))
+            }
             Step::Lock if self.step == Step::Lock => Ok(fx.out(Out::LockAndWrite)),
             Step::Lock => Err(Refusal::Waiting),
             Step::Done => Ok(fx.out(Ending::Finished.into())),

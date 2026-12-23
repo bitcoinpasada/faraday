@@ -904,8 +904,9 @@ impl BackupFlow {
 
     /// The hold of each of the wallet's keys the session holds moves to this flow, before the lock
     /// seals the vaults that keep them: a vault of the backup says the backup is done, and the keys
-    /// sign nothing until the last stick is written (`main`'s `wallet_hold_move`). The lock follows
-    /// the session's answer.
+    /// sign nothing until the last stick is written (`main`'s `wallet_hold_move`). At the lock of a
+    /// round too, for the vault it added: a key released already is among them, whose old mark that
+    /// vault may keep. The lock follows the session's answer.
     pub(crate) fn holds_to_flow(&self, cx: &Ctx<'_>) -> FlowFx<BackupFlow> {
         let session = cx.view.session;
         let ours = |id: &KeyId| {
@@ -914,15 +915,7 @@ impl BackupFlow {
                 self.wallet.as_ref().is_some_and(|w| w.held.contains(&fp))
             })
         };
-        let keys = session
-            .waiting()
-            .iter()
-            .filter_map(|item| match item {
-                WaitingItem::Held(id) => Some(*id),
-                WaitingItem::Psbt(_) => None,
-            })
-            .filter(ours)
-            .collect();
+        let keys = session.key_ids().into_iter().filter(ours).collect();
         FlowFx::<BackupFlow>::none()
             .change(HoldToFlow(keys), (), |(), ()| FlowMsg::Own(Own::HoldsTaken))
     }

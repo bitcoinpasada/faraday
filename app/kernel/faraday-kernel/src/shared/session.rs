@@ -926,7 +926,8 @@ pub enum Changed {
     Held(KeyId),
     /// A held key was released.
     HeldReleased(KeyId),
-    /// A held key's hold is a backup flow's from now: the copies in the vaults do not say it.
+    /// A held key's hold is a backup flow's from now, or its copy is written and the flow locks
+    /// again: the copies in the vaults do not say it waits.
     HeldByFlow(KeyId),
     /// The network changed.
     Network(Network),
@@ -2020,7 +2021,8 @@ pub struct Release(pub KeyId);
 
 /// The holds of these keys are a wallet's backup flow's until it releases them: the vaults it
 /// seals from here say the backup is done, and the keys sign nothing until the last stick is
-/// written.
+/// written. One of them whose copy is written already is held no more by it, and the open vaults
+/// say its backup is done too.
 pub struct HoldToFlow(pub Vec<KeyId>);
 
 /// Every stick of a wallet's backup is written: the holds a backup flow keeps ([`HoldToFlow`]) of

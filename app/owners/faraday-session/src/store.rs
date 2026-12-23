@@ -509,8 +509,8 @@ impl Store {
         new
     }
 
-    /// The hold of key `id` is a backup flow's from here, until it releases it. Whether the key
-    /// was held.
+    /// The hold of key `id` is a backup flow's from here, until it releases it. Whether the vaults
+    /// are to say no more that it waits: it was held, or its copy is written.
     pub(crate) fn hold_to_flow(&mut self, id: KeyId) -> bool {
         let Some((record, fingerprint)) = self
             .record_of(id)
@@ -520,7 +520,7 @@ impl Store {
         };
         self.holds.keep_by_flow(record, fingerprint);
         self.sync();
-        self.is_held(id)
+        self.is_held(id) || self.holds.is_copied(record)
     }
 
     /// The backup that kept the keys of `fingerprints` is written: those holds end, the keys not

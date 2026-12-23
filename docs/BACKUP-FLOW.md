@@ -1291,7 +1291,9 @@ filled, sealed and written (§10.2), in a round of the flow
   that back in and lock it again": the round's **Copy the key** puts it
   back, and a vault filled by hand and locked again counts the same.
 - Then the flow goes on to its lock and writes those vaults' sticks
-  again. A lock during the round resumes on its Vaults card (§9).
+  again. The holds move to the flow before that lock too (§10.2), so a
+  vault added with an old mark says the backup is done where its key is
+  loaded. A lock during the round resumes on its Vaults card (§9).
 - The public files go to the stick the changed plan names for them, and
   what each stick is owed is worked out of that plan again: a stick given
   other files than it had is written again.
