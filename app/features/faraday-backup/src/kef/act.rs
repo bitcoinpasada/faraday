@@ -541,7 +541,7 @@ impl BackUp {
                 self.kef_mut().options.press(p, plain, cx);
             }
             KefMsg::OptionKey(f, t) => {
-                let msg = faraday_text_field::Msg::Key(t.key, t.by.into());
+                let msg = faraday_text_field::Msg::Key(t.key);
                 self.kef_mut().options.field(f, msg, cx);
             }
             KefMsg::Ended => {}
@@ -557,8 +557,9 @@ impl BackUp {
 
     /// The bytes of seed `i`'s words, which the code holds.
     pub(crate) fn kef_plain(&self, i: usize, view: &View<'_>) -> usize {
-        self.kef_key(i, view)
-            .and_then(|k| view.session.key(k))
+        self.fps
+            .get(i)
+            .and_then(|&fp| crate::shape::kept_key(view, fp))
             .and_then(|k| k.word_count)
             .map_or(0, |n| usize::from(n) * 4 / 3)
     }
