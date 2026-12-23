@@ -197,7 +197,7 @@ impl BackupFlow {
                     Style::Tonal,
                     edit_offer(
                         Press::Destroyed(p),
-                        self.would_lose_key(|pl, r| edit::remove_place(pl, r, p, true)),
+                        self.would_lose_key(|pl, r| edit::remove_place(pl, r, p)),
                     ),
                     false,
                 ));
@@ -414,7 +414,7 @@ impl BackupFlow {
                     Style::Tonal,
                     edit_offer(
                         Press::Destroyed(p),
-                        self.would_lose_key(|pl, r| edit::remove_place(pl, r, p, true)),
+                        self.would_lose_key(|pl, r| edit::remove_place(pl, r, p)),
                     ),
                     false,
                 ));

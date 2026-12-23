@@ -84,51 +84,9 @@ fn every_live_press_on_the_where_card_changes_the_plan() {
                 assert_eq!(f.live.chip, Some((v, on)), "a chip drawn live did nothing");
                 continue;
             }
-            let name = match &p {
-                Press::AddPlace => "add".to_string(),
-                Press::RemovePlace(a) => format!("remove{a}"),
-                Press::Destroyed(a) => format!("destroyed{a}"),
-                Press::PlaceVault(a, b) => format!("placevault{a},{b}"),
-                Press::AlsoVault(a, b) => format!("also{a},{b}"),
-                Press::Together(a) => format!("together{a}"),
-                Press::PublicAt(a) => format!("public{a}"),
-                Press::Want(a) => format!("want{a}"),
-                Press::VaultExisting(a) => format!("existing{a}"),
-                Press::Vaults(more) => format!("vaults{more}"),
-                Press::Sticks(more) => format!("sticks{more}"),
-                Press::PutOn(a, copy) => format!("puton{a},{copy}"),
-                Press::TakeOff(a, b) => format!("takeoff{a},{b}"),
-                Press::Chip(..) => "chip".to_string(),
-                // Not drawn on Where: the sticks' and the other cards' presses.
-                Press::AskLater(_)
-                | Press::PutOff
-                | Press::LaterCancel
-                | Press::SheetClose
-                | Press::ChangePlan
-                | Press::UseAnother
-                | Press::UseBoot(_)
-                | Press::SaveBeside
-                | Press::UseFile(..)
-                | Press::Open(_)
-                | Press::Pass(_)
-                | Press::Unlock(_)
-                | Press::NoPassphrase(_)
-                | Press::PassKey(_)
-                | Press::Entry(_)
-                | Press::EntryAt(..)
-                | Press::EntryKey(_)
-                | Press::Term(_)
-                | Press::Line
-                | Press::LineAt(_)
-                | Press::LineKey(_)
-                | Press::NextLine
-                | Press::LineAgain(_)
-                | Press::ScanPaperkey
-                | Press::ShowVault(_) => "not of Where".to_string(),
-            };
             assert!(
                 f.plan != before,
-                "a press drawn live did nothing: {name} at {n}"
+                "a press drawn live did nothing: {p:?} at {n}"
             );
         }
     }

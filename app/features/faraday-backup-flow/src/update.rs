@@ -506,24 +506,13 @@ impl StepFlow for BackupFlow {
         }
         // A press `main` ignores is ignored: the `Declined` says why, and nothing is shown.
         let dropped = match m {
-            Own::AddPlace => self.add_place().map(|()| Dropped::default()),
-            Own::RemovePlace(p) => self.remove_place(p, false),
-            Own::Destroyed(p) => self.remove_place(p, true),
-            Own::PlaceVault(p, v) => self.place_vault(p, v),
-            Own::AlsoVault(p, v) => self.also_vault(p, v),
-            Own::Together(p) => self.together(p).map(|()| Dropped::default()),
+            Own::Destroyed(p) => self.remove_place(p),
             Own::PublicAt(p) => {
                 self.public_at(p);
                 Ok(Dropped::default())
             }
             Own::VaultExisting(v) => {
                 self.toggle_existing(v);
-                Ok(Dropped::default())
-            }
-            Own::Continue => {
-                if self.continue_plan() {
-                    self.open_card(self.step);
-                }
                 Ok(Dropped::default())
             }
             Own::Want(s) => {
@@ -822,15 +811,9 @@ fn gated(m: &Own) -> Gated {
         | Own::Open(_)
         | Own::Unlock(_)
         | Own::NoPassphrase(_)
-        | Own::AddPlace
-        | Own::RemovePlace(_)
         | Own::Destroyed(_)
-        | Own::PlaceVault(..)
-        | Own::AlsoVault(..)
-        | Own::Together(_)
         | Own::PublicAt(_)
         | Own::VaultExisting(_)
-        | Own::Continue
         | Own::ChangePlan => Gated::PlanPress,
     }
 }
