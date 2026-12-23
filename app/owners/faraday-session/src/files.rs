@@ -445,6 +445,10 @@ impl Files {
     pub(crate) fn refresh(&mut self, c: &Compute, wallets: &[WalletView], keys: &Keys) {
         let files: Vec<_> = self.inbox.views.iter().zip(&self.inbox.gives).collect();
         self.found = found::assemble(&files, wallets, keys, &self.together);
+        self.found.psbts = files
+            .iter()
+            .filter_map(|(view, gives)| gives.psbt().map(|seen| (view.id, seen.txid)))
+            .collect();
         self.found.to_sign = found::to_sign(c, &files, wallets, keys, &mut self.pays);
         let mut vaults = self
             .inbox

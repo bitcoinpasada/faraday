@@ -14,6 +14,7 @@ pub(super) fn open(wallet: Option<WalletId>, begun: bool) -> Own {
     Own::Spending(Some(SpendOpen {
         wallet,
         source: Text::of("pay.psbt"),
+        txid: [0; 32],
         begun,
         finished: false,
     }))

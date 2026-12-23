@@ -329,3 +329,49 @@ fn downloads_are_listed_saved_beside_and_printed() {
         let _ = std::fs::remove_dir_all(d);
     }
 }
+
+/// Invariant: A vault written to a folder stick under the name of a file over the read limit is answered as a name taken with no hash, so that the person is asked, and that file stays as it was.
+/// Regression: The answer was that the vault was too large for the stick, so nobody was told of the file in its way.
+/// Owner: adapter
+#[test]
+fn a_name_taken_by_a_file_too_long_to_read_is_said_with_no_hash() {
+    let dir = folder("taken-long");
+    let (downloads, print) = (folder("taken-long-dl"), folder("taken-long-print"));
+    let mut d = desktop(&dir, &downloads, &print);
+    let long = dir.join("BOOTSTICK").join("v.kdbx");
+    let size = 100 << 20;
+    // A vault whole to its last block, as the write reads its header.
+    let mut vault = faraday_codec::vault_file::SIGNATURE.to_vec();
+    vault.extend_from_slice(&[0, 0, 4, 0, 0, 0, 0, 0, 0]);
+    vault.extend_from_slice(&[1; 64]);
+    vault.extend_from_slice(&[9; 32]);
+    vault.extend_from_slice(&65_536u32.to_le_bytes());
+    vault.resize(vault.len() + 65_536, 5);
+    vault.extend_from_slice(&[9; 32]);
+    vault.extend_from_slice(&0u32.to_le_bytes());
+    // Sparse: no bytes are written.
+    std::fs::File::create(&long).unwrap().set_len(size).unwrap();
+    d.carry(Effect::Ask(
+        id(1),
+        Ask::Storage(StorageAsk::Write {
+            stick: stick("BOOTSTICK"),
+            name: Text::of("v.kdbx"),
+            bytes: Bytes::new(vault),
+            copies: Vec::new(),
+            replace: true,
+            renamed: false,
+            on_taken: OnTaken::Ask,
+        }),
+    ));
+    let Answer::Storage(StorageAnswer::Written(Ok(Written::NameTaken { on_stick, sha }))) =
+        answer(&mut d, 1)
+    else {
+        panic!("the name is not said to be taken");
+    };
+    assert_eq!(on_stick.as_str(), "v.kdbx");
+    assert!(sha.is_none());
+    assert_eq!(std::fs::metadata(&long).unwrap().len(), size);
+    for d in [&dir, &downloads, &print] {
+        let _ = std::fs::remove_dir_all(d);
+    }
+}

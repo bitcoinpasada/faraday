@@ -76,6 +76,15 @@ impl Msg {
         }))
     }
 
+    /// A held PSBT of the open spend's transaction, pressed in Files: its signatures are merged
+    /// into the spend, as Collect's own pick of it does.
+    #[must_use]
+    pub fn spend_collect(id: faraday_kernel::FileId) -> Msg {
+        Msg::Spend(faraday_kernel::FlowMsg::Own(faraday_spend::Own::Press(
+            faraday_spend::Press::CollectFile(id),
+        )))
+    }
+
     /// The open spend is given up, where Spend from a backup starts over or ends.
     #[must_use]
     pub fn spend_given_up() -> Msg {

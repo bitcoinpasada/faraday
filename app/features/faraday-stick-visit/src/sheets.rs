@@ -126,9 +126,10 @@ pub(crate) fn sheet<'s>(
             let t = state.names.front()?;
             // Each answer names the stick and the file asked about.
             let of_it = |answer: fn(StickId, FileId) -> Press| answer(t.stick.clone(), t.id);
-            let says = match &t.other {
-                Some(name) => Shown::made(Text::fill(s.vault_taken_other, &[name])),
-                None => Shown::plain(s.vault_taken_unknown),
+            let says = match (&t.sha, &t.other) {
+                (None, _) => Shown::plain(s.vault_taken_unreadable),
+                (Some(_), Some(name)) => Shown::made(Text::fill(s.vault_taken_other, &[name])),
+                (Some(_), None) => Shown::plain(s.vault_taken_unknown),
             };
             let mut body = vec![Block::Heading(says)];
             // Overwrite is offered only where the file on the stick could be read.
