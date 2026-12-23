@@ -1,7 +1,7 @@
 //! The strip's shedding at a narrow window: the order Faraday Demo's host gave controls up.
 
 use super::fit::{Fit, Sticks, Widths, fit};
-use super::{AidButton, AidsModel, StripModel, draw};
+use super::{AidButton, AidsModel, DieModel, StripModel, draw};
 use faraday_atoms::motion::MotionStore;
 use faraday_atoms::ui::testing::{P, at_rest, canvas_sized};
 use faraday_atoms::{Offered, Shown, Style, Theme, Ui, button::ButtonModel};
@@ -14,6 +14,7 @@ fn widths<'a>(sticks: &'a [f32], fold: &'a dyn Fn(usize, bool) -> f32) -> Widths
         sticks,
         fold,
         fixed: 80.0,
+        die: 0.0,
         size: 120.0,
         size_short: 60.0,
         aids: &[],
@@ -90,6 +91,7 @@ fn aided<'a>(aids: &'a [(f32, f32)], fold: &'a dyn Fn(usize, bool) -> f32) -> Wi
         sticks: &[],
         fold,
         fixed: 80.0,
+        die: 0.0,
         size: 120.0,
         size_short: 60.0,
         aids,
@@ -167,6 +169,7 @@ fn a_screens_aids_stand_in_the_strip() {
             lines: Vec::new(),
             more: Some(one("More", 7)),
             more_drawn: false,
+            ..AidsModel::none()
         },
     };
     let mut c = canvas_sized(160, (1280, 480));
@@ -220,6 +223,7 @@ fn what_leaves_a_narrow_strip_is_pressed_in_mores_menu() {
                 lines: Vec::new(),
                 more: Some(one("More", 7)),
                 more_drawn: open,
+                ..AidsModel::none()
             },
         };
         let mut c = canvas_sized(160, (300, 480));
@@ -235,4 +239,63 @@ fn what_leaves_a_narrow_strip_is_pressed_in_mores_menu() {
     assert!(!shut.contains(&5) && !shut.contains(&1), "{shut:?}");
     let open = presses(true);
     assert!(open.contains(&5) && open.contains(&1), "{open:?}");
+}
+
+/// Invariant: Where the computer's die leaves a narrow strip no room for More, the row scrolls to it: the arrow takes a press, and the row at its end draws More.
+/// Regression: The die's width fell out of the row's once Samples had gone into More, so the row ran off the window with no arrow and More could not be reached.
+/// Owner: kit
+#[test]
+fn a_narrow_strip_with_the_die_scrolls_to_more() {
+    let one = |label: &'static str, press: u8| ButtonModel {
+        label: Shown::plain(label),
+        style: Style::Tonal,
+        offered: Offered::Yes(P(press)),
+        chosen: false,
+        icon: None,
+    };
+    let presses = |scroll: u16| {
+        let m = StripModel {
+            head: Shown::plain("Practice"),
+            sticks: Vec::new(),
+            marks: Vec::new(),
+            fold: None,
+            controls: vec![one("Samples", 1)],
+            size: one("Size", 3),
+            size_short: one("Size", 3),
+            menu: Vec::new(),
+            menu_at_fold: false,
+            scroll,
+            pan: Box::new(|_| P(2)),
+            scroll_key: u32::from(scroll > 0),
+            menu_open: false,
+            menu_away: None,
+            focus: true,
+            drop: false,
+            aids: AidsModel {
+                buttons: vec![AidButton {
+                    button: one("Roll", 6),
+                    short: Shown::plain("Roll"),
+                    main: true,
+                }],
+                more: Some(one("More", 7)),
+                die: Some(DieModel {
+                    face: 3,
+                    tumble: None,
+                }),
+                rolls: Some(one("Rolls per click", 8)),
+                ..AidsModel::none()
+            },
+        };
+        let mut c = canvas_sized(160, (360, 480));
+        let pointer = at_rest(None);
+        let mut motion = MotionStore::new();
+        let mut ui = Ui::new(&mut c, Theme::default(), 1.0, &mut motion, &pointer, false);
+        draw(&m, &mut ui);
+        let out = ui.finish();
+        out.hits.iter().map(|h| h.press.0).collect::<Vec<u8>>()
+    };
+    let rest = presses(0);
+    assert!(rest.contains(&2) && !rest.contains(&7), "{rest:?}");
+    let end = presses(u16::MAX);
+    assert!(end.contains(&2) && end.contains(&7), "{end:?}");
 }

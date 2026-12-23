@@ -7,7 +7,6 @@
 )]
 
 mod dice;
-mod die;
 mod model;
 mod msg;
 mod own;
@@ -27,7 +26,6 @@ use faraday_kernel::{CarryName, JobKind};
 use faraday_port::values::Anchor;
 
 pub use dice::{DiceEntry, Part, Used, dice_aim, dice_word_indices, dice_words};
-pub use die::{ROW_H, die_alone};
 pub use faraday_dice::{Act, Pad, PerClick, Roller, STRONG_BITS, Sim};
 pub use model::Model;
 pub use msg::{Msg, Out, Press};

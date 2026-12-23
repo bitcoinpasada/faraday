@@ -1,15 +1,15 @@
 use faraday_kernel::session::{self, Hold};
 use faraday_kernel::shared::Changed;
 use faraday_kernel::{
-    AtLock, Back, CancelOffer, Carried, Ctx, Ending, FlowFx, FlowMsg, KeyId, Loss, Notice, Onward,
-    Public, StepFlow, Steps, View,
+    AtLock, Back, CancelOffer, Carried, Ctx, Ending, FactsChanged, FlowFx, FlowMsg, KeyId, Loss,
+    Notice, Onward, Public, StepFlow, Steps, View,
 };
-use faraday_key_making::{Finished, LockRefusal, Press as Making, QuizState};
+use faraday_key_making::{Finished, LockRefusal, Press as Making, QuizState, Sim};
 
 use crate::start::Start;
 use crate::state::Ended;
 use crate::state::Shows;
-use crate::steps::{Answer, Step};
+use crate::steps::{Answer, Dice, Step};
 use crate::why::Why;
 use crate::{KeyGen, Out, Own, Press};
 
@@ -75,6 +75,11 @@ impl KeyGen {
     fn making_counts(&self) -> Ended {
         Ended {
             entered: self.making.progress(),
+            dice: match self.making.simulated() {
+                Sim::No => Dice::Yours,
+                Sim::Some => Dice::Both,
+                Sim::All => Dice::Simulated,
+            },
             cautions: u8::try_from(self.making.cautions().len()).unwrap_or(u8::MAX),
             shares: self
                 .making
@@ -204,6 +209,8 @@ impl KeyGen {
                 | Making::Typing(_)
                 | Making::WordsPage(_)
                 | Making::Guide
+                | Making::Roller(_)
+                | Making::Count(_)
                 | Making::Draw => self.at == Step::Enter,
                 // Roll again, beside the cautions.
                 Making::Again => matches!(self.at, Step::Enter | Step::Check),
@@ -221,7 +228,7 @@ impl KeyGen {
             M::Pass(_) => false,
             M::Drawn(_) => self.at == Step::Enter,
             // Back may have left the step that asked.
-            M::Split(_) | M::QuizSeed(_) => true,
+            M::Split(_) | M::QuizSeed(_) | M::Rolled(_) => true,
         };
         if !takes {
             return FlowFx::<KeyGen>::none();
@@ -376,8 +383,13 @@ impl StepFlow for KeyGen {
             }
             Step::Source => Answer::Source(self.making.way().index()),
             Step::Enter => {
-                let (have, need) = counts().entered;
-                Answer::Entered { have, need }
+                let counts = counts();
+                let (have, need) = counts.entered;
+                Answer::Entered {
+                    have,
+                    need,
+                    dice: counts.dice,
+                }
             }
             Step::Check => Answer::Cautions(counts().cautions),
             Step::Key => Answer::Key,
@@ -402,7 +414,10 @@ impl StepFlow for KeyGen {
     }
 
     fn running(&self) -> bool {
-        self.adding || self.making.device_asked() || self.making.split_asked()
+        self.adding
+            || self.making.device_asked()
+            || self.making.split_asked()
+            || self.making.die_rolling()
     }
 
     fn begun(&self) -> bool {
@@ -717,8 +732,13 @@ impl StepFlow for KeyGen {
     /// an answer after Left opens nothing, and the reveal's count of asks goes on, so a late
     /// answer is never taken for a later ask's. A key that comes or goes takes the session's refusal
     /// with it, which was said beside the keys loaded then.
-    fn notice(&mut self, n: &Notice<'_>, _cx: &Ctx<'_>) -> FlowFx<KeyGen> {
+    fn notice(&mut self, n: &Notice<'_>, cx: &Ctx<'_>) -> FlowFx<KeyGen> {
         match n {
+            // The computer's die tumbles and lands as time goes on.
+            Notice::Facts(FactsChanged::Time) => {
+                return faraday_key_making::tick(&mut self.making, cx)
+                    .lift(|m| FlowMsg::Own(Own::Making(m)), |never| match never {});
+            }
             Notice::Left => self.reveal.forget(),
             Notice::Shared(Changed::Session(
                 session::Changed::KeyCame(_) | session::Changed::KeyGone(_),

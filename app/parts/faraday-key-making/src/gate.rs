@@ -29,6 +29,15 @@ pub enum LockRefusal {
     EyeWaits,
 }
 
+/// Why no key is accepted now, if none is: before the self-test has passed, and with a stick in
+/// the way.
+pub(crate) fn keys_refused(view: &View<'_>) -> Option<LockRefusal> {
+    if !matches!(view.facts.selftest, SelfTest::Passed) {
+        return Some(LockRefusal::SelfTest);
+    }
+    view.facts.stick_in().then_some(LockRefusal::Stick)
+}
+
 /// The reason Lock in is refused now, if it is.
 pub fn lock_refusal(state: &State, view: &View<'_>) -> Option<LockRefusal> {
     if state.locked() {
@@ -40,12 +49,8 @@ pub fn lock_refusal(state: &State, view: &View<'_>) -> Option<LockRefusal> {
     if view.mode.practice {
         return Some(LockRefusal::Practice);
     }
-    // No key is accepted before the self-test has passed, nor with a stick in the way.
-    if !matches!(view.facts.selftest, SelfTest::Passed) {
-        return Some(LockRefusal::SelfTest);
-    }
-    if view.facts.stick_in() {
-        return Some(LockRefusal::Stick);
+    if let Some(why) = keys_refused(view) {
+        return Some(why);
     }
     if state.asks_passphrase() {
         let pass = state.pass();

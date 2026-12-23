@@ -2,7 +2,7 @@
 
 **Kind:** Spec
 **Status:** Built on `main`. Codex32 in Faraday: the worksheets, symbols and fresh sets in `faraday-bip`, the error-correction decoder, the dice method, the work set, Make codex32 shares and a single key's Backup card, dice of up to twenty faces in colours the person picks with the booklet's dice sheet drawn as the booklet draws it, hand-made shares, Add a share, Check a string, scanning and the correction in the form, backups, the Starter's templates, the one-die roller on Faraday Demo and Practice's sample; decisions F93 to F96, F240 and F260. Strings of 74 and 127 characters have no Codex32QR picture, as the profile does not define one (§10.4)
-**Open:** Make codex32 shares' Scheme card asks Length and Split on one card, and its flow's questions are not yet one a step with a row each (F351, `docs/FLOW-CONTAINER.md` §8.1); on `next`, `faraday-codex-shares` is ported without the cards as the flow container's stack; Make a new wallet's Back up is not handed the set made (it does not open on the standard way of §9.5); the Starter's templates and Faraday Demo's one die (§5.6) are not checked against `next` (section 09 in `docs/spec/`, the codex32 row). The code it cites is at `next`'s paths; the tests and files it cites under `faraday/` are `main`'s at d89dde5de, which `next` replaced or has not brought yet (08 section 4.4)
+**Open:** Make codex32 shares' Scheme card asks Length and Split on one card, and its flow's questions are not yet one a step with a row each (F351, `docs/FLOW-CONTAINER.md` §8.1); on `next`, `faraday-codex-shares` is ported without the cards as the flow container's stack; Make a new wallet's Back up is not handed the set made (it does not open on the standard way of §9.5). The code it cites is at `next`'s paths; the tests and files it cites under `faraday/` are `main`'s at d89dde5de, which `next` replaced or has not brought yet (08 section 4.4)
 
 The owner's ask: full codex32 support for making shares, as the codex32
 booklet does it, with every step shown so that a person can follow it
@@ -823,14 +823,17 @@ Outside codex32, and on Faraday Demo only: New key's dice for BIP-39
 words (every dice way of `app/features/faraday-keygen`) and
 Create a vault's **Generate with dice** (the diceware passphrase) gain
 one die drawn the same way, with **Rolls per click**: 1 (the default)
-· 5 · 10 · To the end, or a number typed. It stands beside the pad and
-its entries, which stay for real dice exactly as the stick shows them
+· 5 · 10 · To the end, or a number typed. New key's stands in the host
+strip (`docs/DESKTOP-HOST.md` §3.2), first among Practice's aids; the pad
+and its entries stay for real dice exactly as the stick shows them
 (DESIGN §4.3's Dice, coin, card keys: the entries in groups of five, the count so far);
 the person uses either, or both. A click's values land on the pad's
 entries as presses would, all at once in the frame that shows the click
-(owner, 2026-10-25); the die then tumbles for Material's short 4
+(owner, 2026-10-25). A 5 or 6 that a word takes no entry from is rolled
+again, as by hand, so To the end rolls on until the entries are full. The
+die then tumbles for Material's short 4
 (`ROLLER_ONE_TUMBLE_MS`, 200 ms) and shows the last, with no tumble
-under Reduce motion; and the same honesty: "Rolled by this computer" over the die, and
+under Reduce motion; and the same honesty: "Rolled by this computer" beside the die, and
 "simulated dice" on the result's entropy line ("simulated dice and your
 dice" where both were used). The flows themselves are
 unchanged; FLOWS and DESIGN take this.

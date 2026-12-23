@@ -258,7 +258,8 @@ beside the page; the heading keeps its number.)
 **Practice is the one condition** (owner, 2026-10-24): every aid is offered
 only in Practice. In Testnet, Signet, Regtest and Mainnet, on Faraday
 Demo too, they are gone, not moved: the computer's dice rollers are
-Practice's alone (`Faraday::roller_offered`).
+Practice's alone (`faraday-key-making`'s `State::die_offered` for New
+key's, `faraday-randomness`' `State::roller_offered` for the others).
 
 ### 14.1 What the strip holds
 

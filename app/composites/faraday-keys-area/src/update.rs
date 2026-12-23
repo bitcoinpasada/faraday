@@ -918,8 +918,11 @@ fn typed(state: &mut State, page: Page, key: Key, cx: &Ctx<'_>) -> Effects<Msg, 
             Msg::CodexShares(faraday_codex_shares::Msg::Key(key)),
             cx,
         ),
-        // Enter is Next, as tapped; the other keys are the Entries step's.
-        Page::KeyGen if key == Key::Enter => Keys::update(state, Msg::KeyGen(FlowMsg::Forward), cx),
+        // Enter is Next, as tapped, but where it ends the number of rolls a click of the computer's
+        // die makes; the other keys are the Entries step's.
+        Page::KeyGen if key == Key::Enter && !state.keygen.inner().counting() => {
+            Keys::update(state, Msg::KeyGen(FlowMsg::Forward), cx)
+        }
         Page::KeyGen => Keys::update(
             state,
             Msg::KeyGen(FlowMsg::Own(faraday_keygen::Own::Key(key))),

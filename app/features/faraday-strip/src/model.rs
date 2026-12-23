@@ -1,6 +1,6 @@
 use faraday_organisms::sheet::SheetModel;
 use faraday_organisms::{ButtonModel, Pressed, Style};
-use faraday_organisms_online::strip::{AidButton, StripModel};
+use faraday_organisms_online::strip::{AidButton, DieModel, StripModel};
 use faraday_present::aids::Aids;
 
 use crate::Press;
@@ -28,8 +28,28 @@ impl<'s> Model<'s> {
     #[must_use]
     pub fn host<R: Pressed>(self, aids: Aids<'s, R>, lift: fn(Press) -> R) -> Hosted<'s, R> {
         let mut bar = self.bar.lifted(lift);
-        let (buttons, lines) = aids.into_parts();
-        bar.aids.buttons = buttons
+        let handed = aids.into_parts();
+        // The button that opens the choices is the strip's own, worded by the page's die.
+        let rolls = bar.aids.rolls.take();
+        bar.aids.rolls = handed.die.as_ref().and(rolls);
+        if let Some(die) = handed.die {
+            if let Some(rolls) = &mut bar.aids.rolls {
+                rolls.label = die.per;
+            }
+            bar.aids.die = Some(DieModel {
+                face: die.face,
+                tumble: die.tumble,
+            });
+            bar.aids.choices = die
+                .choices
+                .into_iter()
+                .map(|(label, offered, chosen)| {
+                    ButtonModel::new(label, Style::Text, offered).chosen(chosen)
+                })
+                .collect();
+        }
+        bar.aids.buttons = handed
+            .buttons
             .into_iter()
             .map(|a| AidButton {
                 button: ButtonModel {
@@ -43,7 +63,7 @@ impl<'s> Model<'s> {
                 main: a.main,
             })
             .collect();
-        bar.aids.lines = lines;
+        bar.aids.lines = handed.lines;
         Hosted {
             bar,
             sheet: self.sheet,
@@ -80,6 +100,12 @@ impl<R> Hosted<'_, R> {
     pub fn apart(mut self) -> Self {
         self.apart = true;
         self
+    }
+
+    /// The bar's height, dp: taller while the computer's die stands in it.
+    #[must_use]
+    pub fn foot(&self) -> f32 {
+        self.bar.height()
     }
 
     /// How many aids stand in the bar.

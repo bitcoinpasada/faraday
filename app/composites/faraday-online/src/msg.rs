@@ -176,7 +176,7 @@ impl Press {
             S::Size(_) | S::Tick(_) | S::All | S::Load | S::NotNow | S::Sheet => true,
             S::Menu(menu) => match menu {
                 Menu::Size | Menu::Samples => true,
-                Menu::Sticks | Menu::More => false,
+                Menu::Sticks | Menu::More | Menu::Rolls => false,
             },
             S::Stick(_) | S::Scroll(_) => false,
         }

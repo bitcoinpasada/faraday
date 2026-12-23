@@ -66,6 +66,10 @@ pub enum Press {
     Dealt(i8),
     /// Turns to the share before or after the one on screen.
     Share(i8),
+    /// A press on the computer's die.
+    Roller(faraday_dice::Act),
+    /// A key typed into the number of rolls a click of the die makes.
+    Count(faraday_port::event::Key),
     /// The strip's info button: the Guide opens where the dice's rules are. The step that offers
     /// it takes it; the making keeps nothing.
     Guide,
@@ -98,6 +102,8 @@ impl fmt::Debug for Press {
             Press::Typing(_) => "Typing",
             Press::List(_) => "List",
             Press::WordsPage(_) => "WordsPage",
+            Press::Roller(_) => "Roller",
+            Press::Count(_) => "Count",
             Press::Guide => "Guide",
             Press::Needed(_) => "Needed",
             Press::Dealt(_) => "Dealt",
@@ -119,6 +125,9 @@ pub enum Msg {
     /// there are none. Never taken unasked.
     #[withheld]
     Drawn(Result<Bytes, NoRandomness>),
+    /// The session's randomness for the computer's die: the rolls a click waits for.
+    #[withheld]
+    Rolled(Result<Bytes, NoRandomness>),
     /// The session's randomness for the quiz's order, drawn when the words were done with.
     #[withheld]
     QuizSeed(Result<Bytes, NoRandomness>),
@@ -149,9 +158,40 @@ pub fn update(state: &mut State, msg: Msg, cx: &Ctx<'_>) -> Effects<Msg, Never> 
         if matches!(msg, Msg::Split(_)) {
             state.split_refused();
         }
+        // The rolls that waited for it end where they are.
+        if matches!(msg, Msg::Rolled(_)) {
+            state.die.asked = false;
+            state.die.roller.stop();
+        }
         return Effects::none();
     }
+    // A press elsewhere takes the keys back from the die's number.
+    if matches!(&msg, Msg::Press(p) if !matches!(p, Press::Roller(_) | Press::Count(_))) {
+        state.die_leave_count();
+    }
     match msg {
+        Msg::Press(Press::Roller(act)) => {
+            // Not offered, not taken: the device, another mode, a wallet's Keys card.
+            if !state.die_offered(&cx.view) {
+                return Effects::none();
+            }
+            state.die_press(act, cx.view.clock.now_ms, reduced(cx));
+            return die_draw(state);
+        }
+        Msg::Press(Press::Count(key)) => state.die_key(key),
+        Msg::Rolled(answer) => {
+            state.die.asked = false;
+            // Rolls cleared or stopped meanwhile want it no more.
+            if state.die.roller.wants_draw() {
+                match answer {
+                    Ok(bytes) if state.die.roller.supply(bytes.expose()) => {
+                        state.die_tick(cx.view.clock.now_ms, reduced(cx));
+                    }
+                    Ok(_) | Err(_) => state.die.roller.stop(),
+                }
+            }
+            return die_draw(state);
+        }
         Msg::Press(Press::Draw) => {
             // The generator is asked for by this press and never otherwise (`main`'s
             // `keygen_device`); one ask is open at a time.
@@ -209,6 +249,37 @@ pub fn update(state: &mut State, msg: Msg, cx: &Ctx<'_>) -> Effects<Msg, Never> 
     Effects::none()
 }
 
+/// Whether the die lands with no tumble (Reduce motion).
+fn reduced(cx: &Ctx<'_>) -> bool {
+    cx.view.settings.appearance.motion == faraday_kernel::settings::Motion::Off
+}
+
+/// The die's 32 bytes, asked for once while its rolls wait for them.
+fn die_draw(state: &mut State) -> Effects<Msg, Never> {
+    if state.die.asked || !state.die.roller.wants_draw() {
+        return Effects::none();
+    }
+    state.die.asked = true;
+    Effects::none().change(
+        Draw {
+            what: "dice roller",
+            n: 32,
+        },
+        0u8,
+        |_, answer| Msg::Rolled(answer),
+    )
+}
+
+/// Time went on: the die tumbles and lands. Costs nothing at rest.
+pub fn tick(state: &mut State, cx: &Ctx<'_>) -> Effects<Msg, Never> {
+    if !state.die.roller.active() {
+        return Effects::none();
+    }
+    let moved = state.die_tick(cx.view.clock.now_ms, reduced(cx));
+    let fx = die_draw(state);
+    if moved { fx.shown() } else { fx }
+}
+
 /// What a making takes while a stick is in: only what closes a thing on show (the BIP-39 list,
 /// Words so far's page, the ask to skip), the passphrase pair's messages (its field refuses every
 /// key with a stick in by itself, KEYS §2), and the quiz's order, drawn once the key was added
@@ -220,7 +291,7 @@ fn taken_with_a_stick(msg: &Msg) -> bool {
             Press::List(None) | Press::WordsPage(false) | Press::SkipNot | Press::Guide
         ),
         Msg::Pass(_) | Msg::QuizSeed(_) => true,
-        Msg::Drawn(_) | Msg::Split(_) => false,
+        Msg::Drawn(_) | Msg::Split(_) | Msg::Rolled(_) => false,
     }
 }
 
@@ -259,7 +330,7 @@ fn press_on(state: &mut State, press: Press) {
         Press::Clear => state.clear_active(),
         Press::Again => state.clear_entries(),
         // Handled above, where the effect is.
-        Press::Draw | Press::Finish | Press::Answer => {}
+        Press::Draw | Press::Finish | Press::Answer | Press::Roller(_) | Press::Count(_) => {}
         Press::Show => state.show(!state.shown()),
         Press::Pick(slot) => state.quiz_pick(usize::from(slot)),
         Press::Retry => state.quiz_retry(),
@@ -311,11 +382,15 @@ pub fn ask_order(state: &mut State) -> Effects<Msg, Never> {
 
 /// The press a key typed on the entry pad stands for, on the way chosen: a die's face (as a flip
 /// where the dice are read as flips, with h and t for a coin's sides), a coin's 1 or h and 0 or
-/// t, a hex digit, a card's rank or suit, Backspace for Undo. Any other key stands for none.
+/// t, a hex digit, a card's rank or suit, Backspace for Undo. Any other key stands for none. While
+/// the die's number of rolls has the keys, every key is that number's.
 #[must_use]
 pub fn press_of_key(state: &State, key: faraday_port::event::Key) -> Option<Press> {
     use faraday_entropy::{RANKS, Source};
     use faraday_port::event::Key;
+    if state.counting() {
+        return Some(Press::Count(key));
+    }
     let flips = state.way() == crate::way::Way::DiceFlips;
     Some(match (state.source(), key) {
         (_, Key::Backspace) => Press::Undo,

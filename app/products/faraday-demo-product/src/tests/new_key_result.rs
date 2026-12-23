@@ -8,20 +8,20 @@ use faraday_present::FlowPress;
 use super::Run;
 use crate::Press;
 
-fn new_key(p: FlowPress<faraday_keygen::Step, P>) -> Press {
+pub(super) fn new_key(p: FlowPress<faraday_keygen::Step, P>) -> Press {
     Press::App(faraday_online::Press::Device(faraday_device::Press::Keys(
         faraday_keys_area::Press::KeyGen(p),
     )))
 }
 
-fn settle(run: &mut Run) {
+pub(super) fn settle(run: &mut Run) {
     for _ in 0..10 {
         run.fixtures.advance(100);
         run.settle();
     }
 }
 
-fn texts(run: &Run) -> Vec<String> {
+pub(super) fn texts(run: &Run) -> Vec<String> {
     faraday_app_test::ink_texts(run.runtime.seen().ink)
 }
 
@@ -30,7 +30,7 @@ fn texts(run: &Run) -> Vec<String> {
     clippy::disallowed_methods,
     reason = "the product test reads the text the page drew"
 )]
-fn on_new_key_at(width: u16, height: u16, dpi: u16) -> Run {
+pub(super) fn on_new_key_at(width: u16, height: u16, dpi: u16) -> Run {
     let mut run = Run::start_at(width, height, dpi);
     run.runtime.record_ink(true);
     // The quiz's order is the system's randomness.

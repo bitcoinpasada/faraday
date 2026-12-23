@@ -16,6 +16,8 @@ pub struct Widths<'a> {
     pub fold: &'a dyn Fn(usize, bool) -> f32,
     /// What folds only into More: Samples.
     pub fixed: f32,
+    /// The computer's die and the button of its choices, which keep their place; 0 for none.
+    pub die: f32,
     /// Size with the size's name, and alone.
     pub size: f32,
     /// Size, with a shortened name.
@@ -123,7 +125,7 @@ impl Widths<'_> {
         };
         let fixed = if fit.samples_in_more { 0.0 } else { self.fixed };
         let head = if fit.head { self.head } else { 0.0 };
-        sticks + fixed + size + head + self.section(fit)
+        sticks + fixed + size + head + self.die + self.section(fit)
     }
 }
 

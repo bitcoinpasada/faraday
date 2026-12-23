@@ -53,6 +53,17 @@ pub const SHARES: [Step; 8] = [
     Step::Made,
 ];
 
+/// Whose dice made the entries (`docs/CODEX32.md` §5.6).
+#[derive(Public, Copy, PartialEq, Eq)]
+pub enum Dice {
+    /// The person's own, or no dice.
+    Yours,
+    /// Faraday Demo's die rolled some of them.
+    Both,
+    /// Faraday Demo's die rolled them all.
+    Simulated,
+}
+
 /// The value an answered step shows in Your choices: never a secret, a count, a name or a
 /// fingerprint.
 #[derive(Public)]
@@ -72,6 +83,8 @@ pub enum Answer {
         have: usize,
         /// How many entries are needed.
         need: usize,
+        /// Whose dice they were.
+        dice: Dice,
     },
     /// How many cautions the entries behind the shares have.
     Cautions(u8),
