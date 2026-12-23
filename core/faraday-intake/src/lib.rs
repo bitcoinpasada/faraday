@@ -323,39 +323,34 @@ impl Accentless {
     }
 }
 
-/// Costs one or two hash lookups for all lists at once, and for a
-/// non-ASCII word an NFKD normalization of it (the index is built once, on
-/// first use, from the published lists). The lists other than English that
-/// hold `word`, as (the list's place in `Language::ALL`, the word's
-/// index), the word read as the list spells it (decomposed, or composed
-/// as it is read), without its accents, or, for a non-ASCII word, folded
-/// by NFKD and read with only some of its accents, as the device's typed
-/// entry and its scanner take it, and in any case. Empty for a word on no
-/// list, and for one longer than any listed word.
-pub fn other_list_entries(word: &str) -> Entries {
-    use std::collections::HashMap;
-    use std::hash::{BuildHasherDefault, Hasher};
-    use std::sync::OnceLock;
-    #[derive(Default)]
-    struct Fnv(u64);
-    impl Hasher for Fnv {
-        fn finish(&self) -> u64 {
-            self.0
-        }
-        fn write(&mut self, bytes: &[u8]) {
-            let h = if self.0 == 0 {
-                0xcbf2_9ce4_8422_2325
-            } else {
-                self.0
-            };
-            self.0 = bytes
-                .iter()
-                .fold(h, |h, &b| (h ^ u64::from(b)).wrapping_mul(0x0100_0000_01b3));
-        }
+/// FNV-1a as a map's hasher ([`fnv`]).
+#[derive(Default)]
+struct Fnv(u64);
+impl std::hash::Hasher for Fnv {
+    fn finish(&self) -> u64 {
+        self.0
     }
-    type Index = HashMap<&'static str, Vec<(u8, u16)>, BuildHasherDefault<Fnv>>;
-    static INDEX: OnceLock<(Index, Accentless)> = OnceLock::new();
-    let (index, plain) = INDEX.get_or_init(|| {
+    fn write(&mut self, bytes: &[u8]) {
+        let h = if self.0 == 0 {
+            0xcbf2_9ce4_8422_2325
+        } else {
+            self.0
+        };
+        self.0 = bytes
+            .iter()
+            .fold(h, |h, &b| (h ^ u64::from(b)).wrapping_mul(0x0100_0000_01b3));
+    }
+}
+/// The words of the lists other than English, decomposed and composed, with the places that hold
+/// each: (the list's place in `Language::ALL`, the word's index).
+type Index =
+    std::collections::HashMap<&'static str, Vec<(u8, u16)>, std::hash::BuildHasherDefault<Fnv>>;
+
+/// Costs the lists read once, on first use. The words of the lists other than English, and the
+/// accentless forms of those that have accents.
+fn other_lists() -> &'static (Index, Accentless) {
+    static INDEX: std::sync::OnceLock<(Index, Accentless)> = std::sync::OnceLock::new();
+    INDEX.get_or_init(|| {
         let mut m = Index::with_capacity_and_hasher(32768, Default::default());
         let mut bits = vec![0u64; 1 << 12];
         for (at, &l) in Language::ALL.iter().enumerate() {
@@ -386,7 +381,20 @@ pub fn other_list_entries(word: &str) -> Entries {
                 forms: Default::default(),
             },
         )
-    });
+    })
+}
+
+/// Costs one or two hash lookups for all lists at once, and for a
+/// non-ASCII word an NFKD normalization of it (the index is built once, on
+/// first use, from the published lists). The lists other than English that
+/// hold `word`, as (the list's place in `Language::ALL`, the word's
+/// index), the word read as the list spells it (decomposed, or composed
+/// as it is read), without its accents, or, for a non-ASCII word, folded
+/// by NFKD and read with only some of its accents, as the device's typed
+/// entry and its scanner take it, and in any case. Empty for a word on no
+/// list, and for one longer than any listed word.
+pub fn other_list_entries(word: &str) -> Entries {
+    let (index, plain) = other_lists();
     let mut out = Entries {
         n: 0,
         at: [(0, 0); Entries::ROOM],
@@ -441,14 +449,29 @@ pub fn other_list_entries(word: &str) -> Entries {
     out
 }
 
-/// Costs a parse in English and in each other list that holds at least
+/// Costs an NFKD normalization of `sentence`, a search for each word up to the first on no list, and
+/// a SHA-256 where every word is on it. Whether `sentence` is a mnemonic of `lang`, as
+/// `Mnemonic::parse` reads it, told of a text that is looked through for a seed: most of its lines
+/// are none, and the constant-time look-up of a parse goes through the whole list for each word.
+pub fn is_mnemonic_in_text(c: &Compute, lang: Language, sentence: &str) -> bool {
+    if lang == Language::English {
+        return Mnemonic::is_english_in_text(c, sentence);
+    }
+    let (index, _) = other_lists();
+    Mnemonic::is_one_in_text(c, lang, sentence, |word| {
+        // Each word is a key as the list has it, decomposed.
+        let places = index.get(core::str::from_utf8(word).ok()?)?;
+        places
+            .iter()
+            .find(|(at, _)| Language::ALL.get(usize::from(*at)) == Some(&lang))
+            .map(|&(_, i)| i)
+    })
+}
+
+/// Costs an [`is_mnemonic_in_text`] in English and in each other list that holds at least
 /// half of the `words` words of `t`. Whether `t` is a mnemonic in any list.
-#[expect(
-    clippy::disallowed_methods,
-    reason = "reads text as it arrives and keeps none of it (docs/KEYS.md section 2): faraday-keys depends on this crate"
-)]
 fn words_in_any_list(c: &Compute, t: &str, words: usize) -> bool {
-    if Mnemonic::parse(c, Language::English, t).is_ok() {
+    if is_mnemonic_in_text(c, Language::English, t) {
         return true;
     }
     let mut on_list = vec![0usize; Language::ALL.len()];
@@ -461,10 +484,10 @@ fn words_in_any_list(c: &Compute, t: &str, words: usize) -> bool {
         .iter()
         .enumerate()
         .filter(|&(at, &l)| l != Language::English && on_list[at] * 2 >= words)
-        .any(|(_, &l)| Mnemonic::parse(c, l, t).is_ok())
+        .any(|(_, &l)| is_mnemonic_in_text(c, l, t))
 }
 
-/// Costs what `parse` costs in English and in each list that holds half the words, plus one scan of the text for an extended
+/// Costs an [`is_mnemonic_in_text`] in English and in each list that holds half the words, plus one scan of the text for an extended
 /// private key: at most 111 bytes compared at each position, so linear in
 /// the text's length (by its loop, not timed). Whether scanned text is a secret, and
 /// which: a seed's words, an extended private key, with or without its
@@ -528,7 +551,7 @@ pub fn seed_run<'a>(parts: impl Iterator<Item = &'a str>) -> bool {
             for (at, run) in runs.iter_mut().enumerate() {
                 // English is not among the entries of the other lists.
                 let on = if Language::ALL[at] == Language::English {
-                    Language::English.find_in(w).is_some()
+                    faraday_bip::bip39::find_english_in_text(w).is_some()
                 } else {
                     entries.iter().any(|e| usize::from(e.0) == at)
                 };
@@ -624,7 +647,9 @@ pub fn arrival(a: faraday_qr::Arrived) -> Kept {
 /// lines starting `#` are notes, and a number before a word (`1.`, `2)`,
 /// `03`) is its place, not a word.
 pub fn file_words(text: &str) -> Text {
-    let mut out = room();
+    // The words and a space between each two are no longer than the text, so the room is enough
+    // and never moves; and a file of short lines takes and wipes no more for each than it has.
+    let mut out = Text::with_room(text.len());
     for line in text.lines().map(str::trim) {
         if line.starts_with('#') {
             continue;
@@ -654,9 +679,17 @@ pub enum Part {
     Codex32(Codex32),
 }
 
-/// Reads a text file as one part of a split seed.
+/// Costs a count of the words, for as many as a share has a search of the list for each and a
+/// checksum, and a codex32 parse. Reads a text file as one part of a split seed: what
+/// [`slip39_share`] and [`codex32::share`] read it as.
 pub fn part_of(text: &str) -> Option<Part> {
-    if let Ok(s) = slip39_share(text) {
+    let t = text.trim();
+    // Lower case neither makes nor takes away a space, so the words are counted before it: a long
+    // text is not copied to be told it is no share.
+    let words = t.split_ascii_whitespace().take(slip39::MAX_WORDS + 1);
+    if (slip39::MIN_WORDS..=slip39::MAX_WORDS).contains(&words.count())
+        && let Some(s) = slip39::Share::in_text(&Text::lowercase(t))
+    {
         return Some(Part::Slip39(s));
     }
     codex32::share(text).ok().map(Part::Codex32)
