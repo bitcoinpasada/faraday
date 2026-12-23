@@ -344,6 +344,10 @@ opt-level = 2
 opt-level = 2
 [profile.dev.package.costs-lint]
 opt-level = 2
+# The leak flows' scan, which reads every live block of a run each time a flow
+# asks: one to five seconds an ask unoptimised.
+[profile.dev.package.faraday-leak-scan]
+opt-level = 2
 
 # RSA key generation (faraday-sb) runs in some tests: about 0.4 s in a release
 # build, and with the big-integer crates' debug assertions and overflow checks

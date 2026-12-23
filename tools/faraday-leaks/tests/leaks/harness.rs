@@ -109,6 +109,9 @@ impl Run {
             fixtures,
             wheel_at,
         };
+        // No flow looks at a picture: the scan is of the blocks, a painted frame's pixels are no
+        // form it looks for, and painting is most of a run's time.
+        run.runtime.leave_unpainted(true);
         run.settle();
         run
     }
@@ -151,27 +154,33 @@ impl Run {
     #[track_caller]
     pub fn touch_where(&mut self, is: impl Fn(&Press) -> bool) {
         let top = self.runtime.hits().iter().map(|h| h.layer).max();
-        let hit = self
+        let rect = self
             .runtime
             .hits()
             .iter()
             .find(|h| Some(h.layer) == top && is(&h.press))
-            .unwrap_or_else(|| {
-                let kinds: Vec<_> = self
-                    .runtime
-                    .hits()
-                    .iter()
-                    .map(|h| format!("{}@{}", h.press.kind(), h.layer))
-                    .collect();
-                panic!("the control is not on the screen: {kinds:?}")
-            });
+            .map(|h| h.rect);
+        let Some(rect) = rect else {
+            panic!("the control is not on the screen: {}", self.on_screen());
+        };
         let at = Point {
-            x: hit.rect.x + hit.rect.w / 2,
-            y: hit.rect.y + hit.rect.h / 2,
+            x: rect.x + rect.w / 2,
+            y: rect.y + rect.h / 2,
         };
         self.fixtures.input(&[Scripted::Touch(at)]);
         self.settle();
         self.after_the_slide();
+    }
+
+    /// The controls and the text on the screen, for the message of a press that found nothing.
+    pub fn on_screen(&mut self) -> String {
+        self.ink(true);
+        let hits = self.runtime.hits().iter();
+        let hits: Vec<_> = hits
+            .map(|h| format!("{}@{}", h.press.kind(), h.layer))
+            .collect();
+        let texts = faraday_app_test::ink_texts(self.runtime.seen().ink);
+        format!("{hits:?} {texts:?}")
     }
 
     /// Waits as a person waits for a pane or a sheet that slides in to stand still before looking
@@ -189,6 +198,12 @@ impl Run {
     /// Wheels the page down, then back up, until a control whose press `is` is drawn, then touches it.
     #[track_caller]
     pub fn bring_where(&mut self, is: impl Fn(&Press) -> bool) {
+        self.wheel_to(&is);
+        self.touch_where(is);
+    }
+
+    /// Wheels the page down, then back up, until a control whose press `is` is drawn.
+    pub fn wheel_to(&mut self, is: impl Fn(&Press) -> bool) {
         for step in 0..120 {
             if self.runtime.hits().iter().any(|h| is(&h.press)) {
                 break;
@@ -203,7 +218,6 @@ impl Run {
                 self.settle();
             }
         }
-        self.touch_where(is);
     }
 
     pub fn input(&mut self, input: Input) {
@@ -222,10 +236,22 @@ impl Run {
         self.rest();
     }
 
+    /// Characters typed on the keyboard faster than a frame is drawn, for a long row of entries
+    /// that all go to one place: a frame for each is what a flow's time goes to.
+    pub fn typed_at_once(&mut self, text: &str) {
+        let keys: Vec<Scripted> = text.chars().map(|c| Scripted::Key(Key::Char(c))).collect();
+        self.fixtures.input(&keys);
+        self.settle();
+        self.rest();
+    }
+
     /// Turns the ink record on or off. A flow reads it to know a reveal was reached, and turns it
-    /// off before the scan: the record is a copy of what was drawn.
+    /// off before the scan: the record is a copy of what was drawn. The page is drawn again at
+    /// once, so what is read is this page's, and none of the record is left once it is off.
     pub fn ink(&mut self, on: bool) {
         self.runtime.record_ink(on);
+        // Asks for a frame too: turning the record on or off does not.
+        self.runtime.leave_unpainted(true);
         self.rest();
     }
 
@@ -349,7 +375,8 @@ pub fn understood(run: &mut Run) {
 
 /// The lock of an idle device: no input, minutes pass, and the device locks itself and ends the
 /// product. The menu's Lock is drawn only on the small panel, where the tall layout the eyes need
-/// is not; the idle lock is the same lock (`Top::Lock`).
+/// is not; the idle lock is the same lock (`Top::Lock`). It waits while work is under way that a lock
+/// would lose: [`press_lock`].
 pub fn lock(run: &mut Run) {
     for _ in 0..120 {
         if run.ended() {
@@ -359,6 +386,32 @@ pub fn lock(run: &mut Run) {
         run.settle();
     }
     assert!(run.ended(), "the idle lock did not end the product");
+}
+
+/// The bar's menu's Lock, and the Lock sheet's where it asks first: for work the idle lock waits
+/// for (a key being made, a backup under way).
+pub fn press_lock(run: &mut Run) {
+    use faraday_power::Press as P;
+    let lock = |p: &Press| *p == Press::App(AppPress::Lock);
+    for menu in [AppPress::PowerMenu, AppPress::More] {
+        let menu = Press::App(menu);
+        if !run.draws_where(lock) && run.draws_where(|p| *p == menu) {
+            run.touch_where(|p| *p == menu);
+            run.rest();
+        }
+    }
+    run.touch_where(lock);
+    run.rest();
+    for sure in [P::Lock, P::LockWithoutSealing] {
+        let sure = device(faraday_device::Press::Power(sure));
+        if !run.ended() && run.draws_where(&sure) {
+            run.touch_where(&sure);
+            run.rest();
+        }
+    }
+    if !run.ended() {
+        panic!("Lock did not end the product: {}", run.on_screen());
+    }
 }
 
 /// Names the forms of the secret the flow plants: the scan looks for each.
@@ -414,4 +467,75 @@ pub fn home(run: &mut Run) {
     }
     run.touch_where(|p| *p == Press::App(AppPress::Open(Page::Device(faraday_device::Page::Home))));
     run.rest();
+}
+
+/// Brings the control whose press `is` into view, holds it down until its hold is full, and lets go.
+#[track_caller]
+pub fn hold_where(run: &mut Run, is: impl Fn(&Press) -> bool) {
+    use faraday_port::event::TouchPhase;
+    run.wheel_to(&is);
+    let top = run.runtime.hits().iter().map(|h| h.layer).max();
+    let rect = run
+        .runtime
+        .hits()
+        .iter()
+        .find(|h| Some(h.layer) == top && is(&h.press))
+        .map(|h| h.rect);
+    let Some(rect) = rect else {
+        panic!("the hold is not on the screen: {}", run.on_screen());
+    };
+    let at = Point {
+        x: rect.x + rect.w / 2,
+        y: rect.y + rect.h / 2,
+    };
+    run.input(Input::Touch {
+        at,
+        phase: TouchPhase::Down,
+    });
+    for _ in 0..30 {
+        run.fixtures.advance(100);
+        run.settle();
+    }
+    run.input(Input::Touch {
+        at,
+        phase: TouchPhase::Up,
+    });
+    run.rest();
+}
+
+/// The scan's answer after a lock that keeps a secret's files by design: the Outbox crosses the
+/// lock in what the fixtures were given to keep. Of that, only the Outbox's files whose names end
+/// with one of `files` hold `form`, and each of those does. Then the fixtures go, with every block
+/// of theirs (what was kept, a stick's copy), and what is left is the app's: no watched form is in
+/// it.
+pub fn only_in_the_outbox(run: &mut Run, what: &str, files: &[&str], form: Vec<u8>) {
+    let holds = |bytes: &[u8]| bytes.windows(form.len()).any(|at| at == form.as_slice());
+    let carry = run.fixtures.kept().expect("the lock kept nothing");
+    for (part, kept) in [("Inbox", &carry.inbox), ("notes kept", &carry.kept)] {
+        for (name, bytes) in kept {
+            assert!(
+                !holds(bytes.expose()),
+                "{what}: the lock kept it in the {part}, in {}",
+                name.as_str()
+            );
+        }
+    }
+    for (name, bytes) in &carry.outbox {
+        let let_out = files.iter().any(|end| name.as_str().ends_with(end));
+        assert_eq!(
+            holds(bytes.expose()),
+            let_out,
+            "{what}: {} in the Outbox the lock kept",
+            name.as_str()
+        );
+    }
+    for end in files {
+        assert!(
+            carry.outbox.iter().any(|(n, _)| n.as_str().ends_with(end)),
+            "{what}: no file {end} is in the Outbox the lock kept"
+        );
+    }
+    drop(form);
+    run.fixtures = Fixtures::device(Path::new(""));
+    nothing_live(what);
 }

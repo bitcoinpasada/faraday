@@ -546,10 +546,12 @@ pub(crate) fn empty_vault(label: &str, id: u8) -> Result<Vec<u8>, Text> {
     kdbx_vault(label, VAULT_PASSPHRASE, id, Vec::<Record>::new())
 }
 
-/// What vault file `file` under `passphrase` keeps of a backup, a line for each record as
-/// the file holds it, sorted: the secrets themselves, so that a test compares them with what a
-/// person typed and never with what Faraday says a vault holds.
-pub(crate) fn backup_lines(file: &[u8], passphrase: &str) -> Result<Vec<String>, Text> {
+/// What `of` gives of each record of vault file `file` under `passphrase`, as the file holds them.
+fn of_records<T, I: IntoIterator<Item = T>>(
+    file: &[u8],
+    passphrase: &str,
+    of: impl Fn(&Record) -> I,
+) -> Result<Vec<T>, Text> {
     let opened =
         faraday_vault::file::open(&compute(), file, passphrase).map_err(|e| text!("{e:?}"))?;
     let read = opened.read();
@@ -557,10 +559,28 @@ pub(crate) fn backup_lines(file: &[u8], passphrase: &str) -> Result<Vec<String>,
         kdbx::items::Body::Record(r) => Some(r),
         _ => None,
     });
-    let mut lines: Vec<String> = items
-        .chain(read.custom.iter().map(|c| &c.record))
-        .filter_map(backup_line)
-        .collect();
+    let records = items.chain(read.custom.iter().map(|c| &c.record));
+    Ok(records.flat_map(of).collect())
+}
+
+/// The private keys (PK, KEK, db, PKCS #8 DER) of the Secure Boot records that vault file `file`
+/// under the test passphrase holds, as the file holds them.
+pub(crate) fn secure_boot_private(file: &[u8]) -> Result<Vec<Vec<u8>>, Text> {
+    use faraday_keys::vault::sb_field::{DB_KEY, KEK_KEY, PK_KEY};
+    of_records(file, VAULT_PASSPHRASE, |r| {
+        let keys = [PK_KEY, KEK_KEY, DB_KEY]
+            .iter()
+            .filter(|_| r.kind == kind::SECURE_BOOT);
+        let keys = keys.filter_map(|n| r.field(*n).map(<[u8]>::to_vec));
+        keys.collect::<Vec<_>>()
+    })
+}
+
+/// What vault file `file` under `passphrase` keeps of a backup, a line for each record as
+/// the file holds it, sorted: the secrets themselves, so that a test compares them with what a
+/// person typed and never with what Faraday says a vault holds.
+pub(crate) fn backup_lines(file: &[u8], passphrase: &str) -> Result<Vec<String>, Text> {
+    let mut lines = of_records(file, passphrase, backup_line)?;
     lines.extend(gpg_lines(file, passphrase)?);
     lines.sort_unstable();
     Ok(lines)

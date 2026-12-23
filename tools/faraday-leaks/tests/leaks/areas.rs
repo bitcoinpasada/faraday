@@ -7,7 +7,7 @@ use faraday_device::frame::Child;
 /// What is said of one feature.
 #[expect(dead_code, reason = "the lines are for a reader")]
 enum Holds {
-    /// It holds a secret, and these tests of `flows.rs` walk it.
+    /// It holds a secret, and these tests of `flows.rs` and `made.rs` walk it.
     Walked(&'static [&'static str]),
     /// It holds a secret no flow walks yet: what it holds.
     NotWalked(&'static str),
@@ -22,20 +22,25 @@ fn holds(child: Child) -> Holds {
         Child::Home => Nothing("the places to go and what waits"),
         Child::Power => Nothing("the choices of the sheet"),
         Child::Devices => NotWalked("what an unknown keyboard typed, and the code it must type"),
-        Child::Scan => NotWalked("the text read, until it is handed on"),
+        Child::Scan => Walked(&["scanned_secret_on_its_card"]),
         Child::GuideSheet => Nothing("the guide's place"),
-        Child::KeyGen => NotWalked("the words made"),
-        Child::Randomness => NotWalked("the rolls and what was typed"),
-        Child::CodexShares => NotWalked("the shares typed and the seed they give"),
+        Child::KeyGen => Walked(&["new_key_words_and_entries"]),
+        Child::Randomness => Walked(&["secure_boot_record_and_own_rolls"]),
+        Child::CodexShares => Walked(&["codex32_shares_made"]),
         Child::AddKey => Walked(&["add_a_key_typed_and_left_is_gone_after_a_lock"]),
         Child::Krux => Walked(&["krux_opened_seed_and_note"]),
         Child::Bip85 => Walked(&["child_keys_eye"]),
         // Its other forms (a WIF, a hex seed, a code) go the same way.
         Child::Convert => Walked(&["convert_paper_words"]),
-        Child::Vanity => NotWalked("the passphrase a search found"),
-        Child::SecureBoot => NotWalked("the private keys it makes, and a record's it signs with"),
+        // What was found is a character or two, too short to look for alone: the flow looks for the
+        // passphrase it makes.
+        Child::Vanity => Walked(&["vanity_passphrase_found"]),
+        Child::SecureBoot => Walked(&[
+            "secure_boot_keys_made_here",
+            "secure_boot_record_and_own_rolls",
+        ]),
         Child::Wallets => NotWalked("the passphrase typed to check a chart"),
-        Child::Create => NotWalked("the words made and the passphrases typed"),
+        Child::Create => Walked(&["create_key_on_its_card"]),
         Child::Restore => NotWalked("the words and the passphrases typed"),
         Child::Seeds => Walked(&["krux_opened_seed_and_note"]),
         Child::PublicFiles => Nothing("a wallet's public files"),
@@ -47,8 +52,12 @@ fn holds(child: Child) -> Holds {
             "explore_xprv_eye",
             "explore_wif_eye",
         ]),
-        Child::Silent => NotWalked("the scan key let out to a file"),
-        Child::Backup => NotWalked("the seed its copy item shows and the files it writes"),
+        Child::Silent => Walked(&["silent_scan_key_out"]),
+        Child::Backup => Walked(&[
+            "backup_copy_item_shows_the_seed",
+            "backup_seed_words_let_out",
+            "backup_seedqr_picture_let_out",
+        ]),
         Child::BackupFlow => Walked(&[
             "gpg_restore_lines_after_a_lock",
             "gpg_restore_lines_after_cancel",

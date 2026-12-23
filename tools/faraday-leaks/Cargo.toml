@@ -6,7 +6,7 @@ license.workspace = true
 publish = false
 
 [dev-dependencies]
-faraday-runtime = { path = "../../runtime/faraday-runtime" }
+faraday-runtime = { path = "../../runtime/faraday-runtime", features = ["test-support"] }
 faraday-device-product = { path = "../../app/products/faraday-device-product" }
 faraday-demo-product = { path = "../../app/products/faraday-demo-product" }
 faraday-starter-product = { path = "../../app/products/faraday-starter-product" }
@@ -49,6 +49,23 @@ faraday-krux = { path = "../../app/features/faraday-krux" }
 faraday-seeds = { path = "../../app/features/faraday-seeds" }
 faraday-bip = { path = "../../core/faraday-bip" }
 faraday-codec = { path = "../../core/faraday-codec" }
+faraday-decode = { path = "../../app/features/faraday-decode" }
+faraday-signing-area = { path = "../../app/composites/faraday-signing-area" }
+faraday-draw = { path = "../../kit/faraday-draw" }
+faraday-key-making = { path = "../../app/parts/faraday-key-making" }
+faraday-keygen = { path = "../../app/features/faraday-keygen" }
+faraday-secrets = { path = "../../app/parts/faraday-secrets" }
+faraday-silent = { path = "../../app/features/faraday-silent" }
+faraday-codex-shares = { path = "../../app/features/faraday-codex-shares" }
+faraday-vanity = { path = "../../app/features/faraday-vanity" }
+faraday-scan = { path = "../../app/features/faraday-scan" }
+faraday-checks-area = { path = "../../app/composites/faraday-checks-area" }
+faraday-create = { path = "../../app/features/faraday-create" }
+faraday-randomness = { path = "../../app/features/faraday-randomness" }
+faraday-secure-boot = { path = "../../app/features/faraday-secure-boot" }
+faraday-backup = { path = "../../app/features/faraday-backup" }
+faraday-plan = { path = "../../core/faraday-plan" }
+faraday-wallets = { path = "../../app/features/faraday-wallets" }
 
 [lints]
 workspace = true

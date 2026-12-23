@@ -3,7 +3,7 @@
 
 use faraday_keys::{Part, Reveal};
 
-/// The flows of each reveal: the names of the tests of `flows.rs` that drive it.
+/// The flows of each reveal: the names of the tests of `flows.rs` and `made.rs` that drive it.
 #[expect(
     dead_code,
     reason = "the lint reads the arms; the compiler holds that none is missing"
@@ -12,8 +12,8 @@ fn flows(reveal: Reveal) -> &'static [&'static str] {
     match reveal {
         Reveal::Words => &["explore_words_eye"],
         Reveal::Passphrase => &["explore_passphrase_eye"],
-        Reveal::SeedQr => &[],
-        Reveal::CopyByHand => &[],
+        Reveal::SeedQr => &["backup_copy_item_shows_the_seed"],
+        Reveal::CopyByHand => &["backup_copy_item_shows_the_seed"],
         Reveal::PaperForm => &["convert_paper_words"],
         Reveal::Bip85Child => &["child_keys_eye"],
         Reveal::LightningKey => &["lightning_node_key"],
@@ -44,7 +44,7 @@ fn vault_entry(part: Part) -> &'static [&'static str] {
         Part::Note => &[],
         Part::EntryNotes => &[],
         Part::Revocation => &[],
-        Part::ScanKey => &[],
+        Part::ScanKey => &["silent_scan_key_out"],
         Part::NodeKey => &["lightning_node_key_saved"],
         Part::Codex32 => &[],
         Part::KeyFile => &[],
@@ -60,13 +60,13 @@ fn outbox_file(part: Part) -> &'static [&'static str] {
     match part {
         Part::Words => &[],
         Part::Passphrase => &[],
-        Part::SeedQr => &[],
+        Part::SeedQr => &["backup_seedqr_picture_let_out"],
         Part::Password => &[],
         Part::Totp => &[],
         Part::Note => &[],
         Part::EntryNotes => &[],
         Part::Revocation => &[],
-        Part::ScanKey => &[],
+        Part::ScanKey => &["silent_scan_key_out"],
         Part::NodeKey => &[],
         Part::Codex32 => &[],
         Part::KeyFile => &[],
