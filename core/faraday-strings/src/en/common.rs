@@ -1171,6 +1171,9 @@ macro_rules! words_common {
     secrets_waits_unprotected: "{} waits {}, unprotected",
     /// Text in `vault_stick_save_write`: more than one file, one of them a seed. `{}`: how many, `self.medium.for_the()`.
     secrets_wait_unprotected: "{} files wait {}, unprotected",
+    /// After `secrets_waits_unprotected` or `convert_shares_wait`: an earlier file of the same name
+    /// could not be removed.
+    secrets_old_stays: "An earlier file of the same name could not be removed",
     // ----- secureboot (faraday-core/src/secure_boot/mod.rs) -----
     /// Toast in `sb_enrol`.
     secureboot_this_computer: "This computer's clock is not known",
