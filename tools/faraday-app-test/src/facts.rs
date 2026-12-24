@@ -1,33 +1,12 @@
 //! The facts and settings a test starts from, for each product.
 
-use faraday_kernel::settings::{Appearance, Contrast, Motion, TextSize, ThemeId};
 use faraday_kernel::{Facts, Holds, SelfTest, Sticks, SystemFacts, shared};
 use faraday_port::event::{Abilities, Machine, SecureBootAtStart};
 use faraday_port::values::{Display, Medium, Orientation};
 
 /// What the settings owner holds before the person chooses anything.
 pub(crate) fn settings() -> shared::Settings {
-    shared::Settings {
-        idle_lock_min: 30,
-        idle_off_min: 60,
-        qr_frame_ms: 500,
-        zone_min: None,
-        offset_secs: 0,
-        checked: false,
-        appearance: Appearance {
-            theme: ThemeId(0),
-            dark: false,
-            contrast: Contrast::Standard,
-            text: TextSize::Standard,
-            motion: Motion::On,
-        },
-        scale_pct: 100,
-        rotation: Orientation::Landscape,
-        seal_amounts: false,
-        nonce_history: false,
-        version: "",
-        differs_from_stick: false,
-    }
+    shared::Settings::default()
 }
 
 fn facts(medium: Medium, display: Display, abilities: Abilities) -> Facts {

@@ -38,7 +38,7 @@ pub const CARRY: &[CarryName] = &[ASKED];
 /// "install.asked": the Windows uninstall entry's command (`--uninstall`, `docs/STARTER.md`
 /// §5.2) opens the window on Installed with Uninstall asked once. The product's root puts it in
 /// the first build's carry; Install takes it at its start.
-pub const ASKED: CarryName = CarryName::new("install.asked", true, false);
+pub const ASKED: CarryName = CarryName::new("install.asked", true);
 
 /// What the entry holds: nothing but that it is there.
 #[derive(Public, CarryValue, Copy, PartialEq, Eq)]

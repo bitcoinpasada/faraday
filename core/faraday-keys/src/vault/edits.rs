@@ -22,6 +22,19 @@ impl OpenVaults {
         }
     }
 
+    /// A lookup. The records of type `k` of the file open vault `id` was
+    /// opened from, as they were read: no edit made since is in them. In no
+    /// vault, so they have no place ([`RecordView::home`]).
+    pub fn file_records(&self, id: VaultId, k: u8) -> impl Iterator<Item = RecordView<'_>> {
+        self.slot(id)
+            .into_iter()
+            .flat_map(|s| s.opened.read().items.iter())
+            .filter_map(move |it| match &it.body {
+                Body::Record(r) if r.kind == k => Some(RecordView::of(r)),
+                _ => None,
+            })
+    }
+
     /// A lookup. How many edits open vault `id`'s records have had since
     /// it was unlocked: what a caller's record of the vault is kept in
     /// step by. Zero for a vault this store does not hold.

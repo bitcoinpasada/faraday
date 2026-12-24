@@ -8,7 +8,7 @@ use faraday_organisms::{
     Shown, Style,
 };
 use faraday_port::values::Anchor;
-use faraday_present::lock_read::{Wiped, keys, keys_and_wallets};
+use faraday_present::lock_read::{Wiped, keys, keys_and_wallets, keys_and_wallets_on_sticks};
 use faraday_present::{Present, offer};
 use faraday_strings::{Strings, fill};
 use faraday_text::Text;
@@ -63,7 +63,11 @@ enum Leaving {
 /// wallet (the one read the Lock card shares, `faraday_present::lock_read`); what is nowhere else
 /// first. There is no line for Make a new wallet under way: nothing the session holds says which
 /// feature held a key (open: a read of whether Make a new wallet holds one). The Kept list is
-/// `kept`: a plain Lock carries the files for the stick, so it lists them there.
+/// `kept`: a plain Lock carries the files for the stick, so it lists them there. A mode change
+/// keeps nothing but the mode, so its sheet names all that goes, and says that a thing is safe only
+/// where a stick holds it or a copy by hand was checked: the files of Files too, each open vault's
+/// changes, though its lock seals them (the sealed file goes with the rest), or the whole vault
+/// where no stick has it, the settings no stick has and a time set by hand.
 fn wiped(s: &Strings, view: &View<'_>, leaving: Leaving) -> Vec<Wiped> {
     let mut lines = Vec::new();
     let n = view.session.outbox().len();
@@ -81,59 +85,84 @@ fn wiped(s: &Strings, view: &View<'_>, leaving: Leaving) -> Vec<Wiped> {
             nowhere: true,
         });
     }
-    // An open vault with changes a seal would write: a power off does not seal, so they are lost.
-    // A lock seals them, so a lock sheet names one only where the seals wait for randomness or
-    // where a sealing lock would lose it (`main`'s `kept_wiped_now`); the Lock sheet leaves out a
-    // vault its block lines name already, and the idle warning draws no block lines.
-    let losing: Vec<&Text> = view
+    // Files goes with a change of mode alone: a stick still holds what was read from it, and
+    // nothing holds a file that was scanned or made here.
+    if leaving == Leaving::Move {
+        let inbox = view.session.inbox();
+        let read = inbox.iter().filter(|f| view.session.read_from_stick(f.id));
+        let read = read.count();
+        let from = Words::of(s, view.facts.medium).from_the();
+        for (n, tail, nowhere) in [
+            (inbox.len() - read, s.vaults_nowhere_else, true),
+            (read, from, false),
+        ] {
+            let noun = if n == 1 {
+                s.vaults_file
+            } else {
+                s.vaults_files
+            };
+            let dot = if nowhere { " \u{b7}" } else { "" };
+            if n > 0 {
+                lines.push(Wiped {
+                    line: Text::of(&format!("{n} {noun}{dot} {tail}")),
+                    nowhere,
+                });
+            }
+        }
+    }
+    // An open vault with changes a seal would write: a power off does not seal, so they are lost,
+    // and a mode change drops the file they are sealed into. A plain lock keeps that file, so its
+    // sheet names one only where the seals wait for randomness or where a sealing lock would lose
+    // it (`main`'s `kept_wiped_now`). Both lock sheets leave out a vault their block lines name as
+    // lost, and the idle warning draws no block lines.
+    let mut losing: Vec<&Text> = view
         .vaults
         .lock_blocks()
         .iter()
         .filter(|b| b.loses())
         .map(|b| &b.name)
         .collect();
-    let waits = seal_waits(view);
-    let mut named = losing.clone();
-    for name in view.vaults.unsealed() {
-        let listed = match leaving {
-            Leaving::Power => true,
-            Leaving::LockAsk | Leaving::Move => {
-                let at = named.iter().position(|n| **n == *name);
-                if let Some(at) = at {
-                    named.remove(at);
+    let mut named = |name: &Text| {
+        let at = losing.iter().position(|n| **n == *name);
+        at.map(|at| losing.remove(at)).is_some()
+    };
+    let mut vault = |name: &Text, what: &str| {
+        lines.push(Wiped {
+            line: Text::of(&format!("{} \u{b7} {what}", name.as_str())),
+            nowhere: true,
+        });
+    };
+    let changes = s.vaults_changes_not_sealed;
+    match leaving {
+        // A vault with no other copy goes whole, its changes with it, and is said to.
+        Leaving::Power | Leaving::Move => {
+            for (i, name) in view.vaults.open_names().iter().enumerate() {
+                let blocked = leaving == Leaving::Move && named(name);
+                if goes_whole(view, leaving, i, name) {
+                    vault(name, s.vaults_nowhere_else);
+                } else if standing(view, i, name).changed && !blocked {
+                    vault(name, changes);
                 }
-                waits && at.is_none()
             }
-            Leaving::Idle => idle_loses(view).contains(&name),
-        };
-        if listed {
-            lines.push(Wiped {
-                line: Text::of(&format!(
-                    "{} \u{b7} {}",
-                    name.as_str(),
-                    s.vaults_changes_not_sealed
-                )),
-                nowhere: true,
-            });
+        }
+        Leaving::LockAsk => {
+            let waits = seal_waits(view);
+            for name in view.vaults.unsealed() {
+                if !named(name) && waits {
+                    vault(name, changes);
+                }
+            }
+        }
+        Leaving::Idle => {
+            let loses = idle_loses(view);
+            let unsealed = view.vaults.unsealed().iter();
+            for name in unsealed.filter(|name| loses.contains(name)) {
+                vault(name, changes);
+            }
         }
     }
-    // A vault unlocked from its file in the Outbox (a new vault is) has no other copy, and a
-    // power off wipes the Outbox.
-    if leaving == Leaving::Power {
-        let unsealed = view.vaults.unsealed();
-        for name in outbox_only(view) {
-            if !unsealed.contains(name) {
-                lines.push(Wiped {
-                    line: Text::of(&format!(
-                        "{} \u{b7} {}",
-                        name.as_str(),
-                        s.vaults_nowhere_else
-                    )),
-                    nowhere: true,
-                });
-            }
-        }
-        // So has a locked vault file that is in the Outbox alone.
+    if matches!(leaving, Leaving::Power | Leaving::Move) {
+        // A locked vault file that is in the Outbox alone has no other copy either.
         for f in view.vaults.files_kept().iter().filter(|f| never_written(f)) {
             lines.push(Wiped {
                 line: Text::of(&format!(
@@ -145,7 +174,7 @@ fn wiped(s: &Strings, view: &View<'_>, leaving: Leaving) -> Vec<Wiped> {
             });
         }
     }
-    // What a lock that changes the mode drops and a plain one carries: a backup under way
+    // What a change of mode drops and a plain lock carries: a backup under way
     // (`Facts::lost_by_move`; 03 §7.4), unless the sheet's own loss lines name it.
     if leaving == Leaving::Move {
         let asked: Vec<_> = view.facts.holds.asks_first.iter().collect();
@@ -161,22 +190,49 @@ fn wiped(s: &Strings, view: &View<'_>, leaving: Leaving) -> Vec<Wiped> {
             });
         }
     }
-    lines.extend(keys_and_wallets(view, s));
+    if leaving == Leaving::Move {
+        // The settings are the boot stick's again after it, and the time the computer's own clock.
+        for (what, goes) in [
+            (s.settings_settings, view.settings.kept_nowhere()),
+            (s.lock_time_set, view.settings.time_set()),
+        ] {
+            if goes {
+                lines.push(Wiped {
+                    line: Text::of(&format!("{what} \u{b7} {}", s.vaults_nowhere_else)),
+                    nowhere: true,
+                });
+            }
+        }
+        lines.extend(keys_and_wallets_on_sticks(view, s));
+    } else {
+        lines.extend(keys_and_wallets(view, s));
+    }
     // What is nowhere else first, where it is read.
     lines.sort_by_key(|l| !l.nowhere);
     lines
 }
 
-/// The medium's words for where a file comes from, mid-sentence.
-/// The open vaults whose source file is in the Outbox, by name.
+/// Whether leaving loses all of open vault `i`: no stick is known to hold its file, and what is left
+/// drops that file. A power off is asked of a vault whose file waits in the Outbox (a new vault's
+/// does); a change of mode empties Files whole, so it is asked of any.
+fn goes_whole(view: &View<'_>, leaving: Leaving, i: usize, name: &Text) -> bool {
+    let Some(file) = view.vaults.open_sources().get(i) else {
+        return false;
+    };
+    let dropped = match leaving {
+        Leaving::Power => view.session.outbox().iter().any(|f| f.id == *file),
+        Leaving::Move => !view.session.read_from_stick(*file),
+        Leaving::LockAsk | Leaving::Idle => false,
+    };
+    dropped && standing(view, i, name).on_stick.is_none()
+}
+
+/// The open vaults whose source file is in the Outbox and on no stick known to hold it, by name.
 fn outbox_only<'a>(view: &'a View<'_>) -> Vec<&'a Text> {
-    let outbox = view.session.outbox();
-    view.vaults
-        .open_names()
-        .iter()
-        .zip(view.vaults.open_sources())
-        .filter(|(_, source)| outbox.iter().any(|f| f.id == **source))
-        .map(|(name, _)| name)
+    let names = view.vaults.open_names().iter().enumerate();
+    names
+        .filter(|(i, name)| goes_whole(view, Leaving::Power, *i, name))
+        .map(|(_, name)| name)
         .collect()
 }
 
@@ -256,7 +312,7 @@ fn kept(s: &Strings, view: &View<'_>, leaving: Leaving) -> Vec<Wiped> {
     for (i, name) in view.vaults.open_names().iter().enumerate() {
         let at = standing(view, i, name);
         let said = if leaving == Leaving::Power {
-            if at.changed || (outbox.contains(&name) && at.on_stick.is_none()) {
+            if at.changed || outbox.contains(&name) {
                 continue;
             }
             at.on_stick.map_or_else(
@@ -270,7 +326,7 @@ fn kept(s: &Strings, view: &View<'_>, leaving: Leaving) -> Vec<Wiped> {
                 continue;
             }
             Text::of(s.vaults_lock_seals)
-        } else if outbox.contains(&name) && at.on_stick.is_none() {
+        } else if outbox.contains(&name) {
             Text::of(s.vaults_lock_sealed_already)
         } else {
             Text::of(s.vaults_lock_nothing_to_seal)
@@ -571,10 +627,9 @@ impl Present for Power {
                 )
             }
             Which::LockAsk => match state.mode_change().and_then(|m| mode_name(s, m)) {
-                // A mode change: titled by the mode asked, Not now and Lock and use it. No vault
-                // can be open yet, so "Lock without sealing" is never offered: with the vault
-                // tickets it takes the place of the sealing Lock while `seal_waits` (`main`,
-                // sheets.rs `lock_ask_sheet`, vault/mod.rs), with its randomness line.
+                // A mode change: titled by the mode asked, Not now and Lock and use it, which gives
+                // way to Lock without sealing as the plain Lock does (`main`, sheets.rs
+                // `lock_ask_sheet`).
                 Some(to) => {
                     let mut items = vec![on(s.mode_not_now, Style::Tonal, Press::Away)];
                     let use_it = Shown::made(Text::of(&fill(s.mode_lock_and_use, &[to])));
@@ -586,9 +641,7 @@ impl Present for Power {
                     let title = Shown::made(Text::of(&fill(s.mode_change_title, &[to])));
                     (Titled::Line(title), s.lock_mode_keeps_nothing, items)
                 }
-                // The plain Lock: Cancel and Lock. No vault can be open yet, so "Lock without
-                // saving" is not offered (`main` offers it only with `seal_waits`, a loss or
-                // short memory).
+                // The plain Lock: Cancel and Lock.
                 None => {
                     // A vault the seal would lose is named, and the sealing Lock gives way to
                     // Lock without sealing; one short of memory is named and Lock tries again,
@@ -1065,7 +1118,7 @@ mod tests {
         }
     }
 
-    /// Invariant: The Lock sheet of a mode change is headed "Change to X?" and its Filled button reads "Lock and use X" with the mode asked, and it offers Not now beside it and never "Lock without sealing" (no vault can be open).
+    /// Invariant: The Lock sheet of a mode change is headed "Change to X?" and its Filled button reads "Lock and use X" with the mode asked, and it offers Not now beside it and, with no vault open, not "Lock without sealing".
     /// Regression: The sheet says "Lock" whatever was asked, names the wrong mode, or offers a lock without sealing that loses nothing.
     /// Owner: app
     #[test]
@@ -1360,7 +1413,9 @@ mod tests {
         let sheet = State::new(Some(Which::Power));
         let (body, _) = read_state(&view, &sheet);
         assert!(!body.iter().any(|l| l.starts_with("hold:")));
-        let view = view.with_unsealed_vaults(&["Home"]);
+        let view = view
+            .with_open_vaults(&["Home"])
+            .with_unsealed_vaults(&["Home"]);
         let (body, _) = read_state(&view, &sheet);
         assert!(body.contains(&format!("hold:{}", t.power_hold_power_off)));
         assert!(body.contains(&format!("lost:Home \u{b7} {}", t.vaults_changes_not_sealed)));
@@ -1541,7 +1596,7 @@ mod tests {
         assert_eq!(row(&body, t.vault_not_sealed), None, "{body:?}");
     }
 
-    /// Invariant: The Power sheet lists an open vault whose only copy is in the Outbox as wiped, kept nowhere else.
+    /// Invariant: The Power sheet lists an open vault whose only copy is in the Outbox as wiped, kept nowhere else, and not once a stick is known to hold it.
     /// Regression: A new vault, open from its Outbox file and never written, is lost at power off with no word of it.
     /// Owner: app
     #[test]
@@ -1553,6 +1608,14 @@ mod tests {
         let (body, _) = read_state(&view, &State::new(Some(Which::Power)));
         let line = format!("lost:New.kdbx \u{b7} {}", t.vaults_nowhere_else);
         assert!(body.contains(&line), "{body:?}");
+        // Once a stick holds it, it is kept there and not lost.
+        let on_stick = faraday_kernel::vaults::Standing {
+            on_stick: Some(Text::of("STICK")),
+            ..Default::default()
+        };
+        let view = view.with_vault_standings(vec![on_stick]);
+        let (body, _) = read_state(&view, &State::new(Some(Which::Power)));
+        assert!(!body.contains(&line), "{body:?}");
     }
 
     /// The lines under the sheet's Kept heading.
@@ -1622,8 +1685,113 @@ mod tests {
         assert!(moving.contains(&format!("lost:{files}")), "{moving:?}");
     }
 
-    /// Invariant: A mode change's Lock sheet names a backup under way, which the move drops, in the error tone; the plain Lock sheet, whose lock carries it, does not.
-    /// Regression: The mode change's sheet said nothing of a backup under way, and the move dropped it unannounced.
+    /// Invariant: The Lock sheet of a mode change says that a key, a wallet or a file is safe only where a stick has it: a key in a vault's file there, a wallet whose own file came from one; one saved into an open vault since it was opened, a scanned file and the wallet loaded from it, the settings no stick has and a time set by hand are in the error tone as nowhere else. A plain Lock keeps them all and says where.
+    /// Regression: The sheet read "in Home" for a key only among Home's unsealed changes and "in Files" for a wallet whose file the change dropped, both as safe, and named neither the settings nor the time.
+    /// Owner: app
+    #[test]
+    fn a_mode_change_says_safe_only_of_what_a_stick_has() {
+        let t = &faraday_strings::EN;
+        use faraday_kernel::session::FileKind;
+        use faraday_kernel::vaults::Standing;
+        let medium = faraday_kernel::medium::Words::of(t, faraday_port::values::Medium::Stick);
+        let seeds = test_seeds();
+        let kits = faraday_testkit::kits();
+        let home = Standing {
+            changed: true,
+            on_stick: Some(Text::of("KEY")),
+            ..Standing::default()
+        };
+        let view = TestView::device()
+            .with_key(seeds[0])
+            .with_key(seeds[1])
+            .with_loaded_wallet(kits[0].clone())
+            .with_loaded_wallet(kits[1].clone())
+            .with_inbox_file(kits[0].id, FileKind::Wallet)
+            .with_inbox_file(kits[1].id, FileKind::Wallet)
+            .with_file_from_stick(kits[0].id)
+            .with_open_vaults(&["Home"])
+            .with_unsealed_vaults(&["Home"])
+            .with_vault_standings(vec![home])
+            .with_vault_holding("Home", &[], &[0, 1])
+            .with_stick_holding("Home", &[], &[0])
+            .with_unwritten_settings(60);
+        let nowhere = t.vaults_nowhere_else;
+        let in_home = fill(t.vaults_kept_in_vault, &["Home"]);
+        let (moving, _) = read(&view, Some(2));
+        let count = |of: &str| moving.iter().filter(|l| l.ends_with(of)).count();
+        let named = |l: String| assert!(moving.contains(&l), "{l}: {moving:?}");
+        assert_eq!(count(&in_home), 1, "one of the two keys: {moving:?}");
+        assert_eq!(count(t.vaults_in_files), 0, "{moving:?}");
+        named(format!("lost:Home \u{b7} {}", t.vaults_changes_not_sealed));
+        named(format!("fact:{} \u{b7} {}", kits[0].name, medium.on_the()));
+        named(format!("lost:{} \u{b7} {nowhere}", kits[1].name));
+        named(format!("fact:1 {} {}", t.vaults_file, medium.from_the()));
+        named(format!("lost:1 {} \u{b7} {nowhere}", t.vaults_file));
+        named(format!("lost:{} \u{b7} {nowhere}", t.settings_settings));
+        named(format!("lost:{} \u{b7} {nowhere}", t.lock_time_set));
+        let first_plain = moving.iter().position(|l| l.starts_with("fact:"));
+        let last_lost = moving.iter().rposition(|l| l.starts_with("lost:"));
+        assert!(last_lost < first_plain, "what is lost first: {moving:?}");
+        let (plain, _) = read(&view, None);
+        let safe = plain.iter().filter(|l| l.ends_with(&in_home)).count();
+        assert_eq!(safe, 2, "a plain Lock seals both: {plain:?}");
+        assert!(!plain.iter().any(|l| l.contains(nowhere)), "{plain:?}");
+    }
+
+    /// Invariant: The Lock sheet of a mode change names under Wiped each open vault's changes and a vault kept in the Outbox alone, its changes with it, each once and in the error tone, and the files from the stick; a plain Lock, which keeps them all, names none of them there.
+    /// Regression: The sheet listed a changed vault as sealed and kept, and the change of mode then emptied the Outbox it was sealed into; or it said nothing of the files from the stick.
+    /// Owner: app
+    #[test]
+    fn a_mode_change_names_the_vault_changes_and_files_it_wipes() {
+        let t = &faraday_strings::EN;
+        use faraday_kernel::session::FileKind;
+        use faraday_kernel::vaults::{LockBlock, Standing};
+        let medium = faraday_kernel::medium::Words::of(t, faraday_port::values::Medium::Stick);
+        let view = || {
+            TestView::device()
+                .with_inbox_file("a.txt", FileKind::Other)
+                .with_inbox_file("b.txt", FileKind::Other)
+                .with_file_from_stick("a.txt")
+                .with_file_from_stick("b.txt")
+                .with_outbox_vault("New.kdbx")
+                .with_open_vaults(&["Home"])
+                .with_open_vault_from_outbox("New.kdbx")
+                .with_unsealed_vaults(&["Home", "New.kdbx"])
+                .with_vault_standings(vec![Standing {
+                    changed: true,
+                    on_stick: Some(Text::of("KEY")),
+                    ..Standing::default()
+                }])
+        };
+        let lines = [
+            format!("lost:Home \u{b7} {}", t.vaults_changes_not_sealed),
+            format!("lost:New.kdbx \u{b7} {}", t.vaults_nowhere_else),
+            format!("fact:2 {} {}", t.vaults_files, medium.from_the()),
+        ];
+        let (moving, _) = read(&view(), Some(2));
+        for line in &lines {
+            let said = moving.iter().filter(|l| *l == line).count();
+            assert_eq!(said, 1, "{line}: {moving:?}");
+        }
+        let new = moving.iter().filter(|l| l.contains("New.kdbx")).count();
+        assert_eq!(new, 1, "the whole vault, not its changes: {moving:?}");
+        let (plain, _) = read(&view(), None);
+        assert!(!lines.iter().any(|l| plain.contains(l)), "{plain:?}");
+
+        // A vault past the ceiling is named by how far, and not a second time.
+        let over = LockBlock {
+            name: Text::of("Home"),
+            over: Some(12),
+            short: None,
+            moved: None,
+        };
+        let (moving, _) = read(&view().with_vault_seal(vec![over], 0), Some(2));
+        let named = moving.iter().filter(|l| l.contains("Home")).count();
+        assert_eq!(named, 1, "{moving:?}");
+    }
+
+    /// Invariant: A mode change's Lock sheet names a backup under way, which the change drops, in the error tone; the plain Lock sheet, whose lock carries it, does not.
+    /// Regression: The mode change's sheet said nothing of a backup under way, and the change dropped it unannounced.
     /// Owner: app
     #[test]
     fn a_mode_change_names_the_backup_it_drops() {

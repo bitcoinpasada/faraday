@@ -35,7 +35,9 @@ impl Feature for Vaults {
     fn update(state: &mut State, msg: Msg, cx: &Ctx<'_>) -> Effects<Msg, Out> {
         let fx = step(state, msg, cx);
         let fx = fx.and(settle(state, cx));
-        state.open.refresh_unsealed(&state.on_stick);
+        state
+            .open
+            .refresh_unsealed(&state.on_stick, cx.view.session);
         read_marks(state, cx);
         let fx = fx.and(crate::files_kept::ask(state, cx));
         crate::files_kept::refresh(state, cx);
@@ -48,7 +50,9 @@ impl Feature for Vaults {
     fn notice(state: &mut State, notice: &Notice<'_>, cx: &Ctx<'_>) -> Effects<Msg, Out> {
         let fx = noticed(state, notice, cx);
         let fx = fx.and(settle(state, cx));
-        state.open.refresh_unsealed(&state.on_stick);
+        state
+            .open
+            .refresh_unsealed(&state.on_stick, cx.view.session);
         read_marks(state, cx);
         let fx = fx.and(crate::files_kept::ask(state, cx));
         crate::files_kept::refresh(state, cx);

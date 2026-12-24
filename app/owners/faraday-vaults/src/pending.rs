@@ -17,7 +17,7 @@ use crate::{Msg, Out, State};
 
 /// The marks this session's locks made, across the next lock: public hashes only. An entry that
 /// does not read leaves every mark in its file.
-pub(crate) const MARKED: CarryName = CarryName::new("vaults.marked-files", false, false);
+pub(crate) const MARKED: CarryName = CarryName::new("vaults.marked-files", false);
 
 /// A key record a lock of this session marked, in the file its seal wrote.
 #[derive(Public, CarryValue, PartialEq, Eq)]

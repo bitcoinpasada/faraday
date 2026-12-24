@@ -4,9 +4,8 @@
 
 use faraday_kernel::{CarryName, CarryValue, Public};
 
-/// "power.locked": not `any_mode`, so a lock that changes the mode starts the next build with
-/// the plain asked lock (no idle time counted on).
-pub const LOCKED: CarryName = CarryName::new("power.locked", false, false);
+/// "power.locked": what was locked, written by the idle lock alone.
+pub const LOCKED: CarryName = CarryName::new("power.locked", false);
 
 /// What was locked. A lock the person asked for writes no entry.
 #[derive(Public, CarryValue, Copy, PartialEq, Eq)]

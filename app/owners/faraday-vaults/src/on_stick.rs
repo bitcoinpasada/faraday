@@ -9,7 +9,7 @@ use faraday_text::Text;
 use crate::state::Open;
 
 /// The entry this is carried across a lock by: hashes of vault files and sticks' labels, public.
-pub const ON_STICK: CarryName = CarryName::new("vaults.on_stick", false, true);
+pub const ON_STICK: CarryName = CarryName::new("vaults.on_stick", false);
 
 /// The most files remembered: the oldest goes first.
 const MOST: usize = 256;

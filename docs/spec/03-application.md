@@ -1,7 +1,7 @@
 # The application layer: reducers and effects, step flows, worker answers
 
 **Kind:** Spec
-**Open:** what this section's own **Open:** lines name, chiefly the start effects some children's `start` tell and a composite drops (A21), the mode change's Lock sheet listing a backup under way and the features other than Restore that take in a wallet without `Follow` (§7.4), and the parts of features not yet ported. The kernel, the owners and the step-flow runner are built.
+**Open:** what this section's own **Open:** lines name, chiefly the start effects some children's `start` tell and a composite drops (A21), the features other than Restore that take in a wallet without `Follow` (§7.4), and the parts of features not yet ported. The kernel, the owners and the step-flow runner are built.
 
 This section gives the application kernel's full shapes (section 01, §4.1): `Feature`, the
 messages and `Public`, `Effects` with its orders, asks, changes and jobs, `Ctx` and `View`,
@@ -157,11 +157,11 @@ pub trait AtLock {
     /// screens that cannot read the backups (a key's details, the Lock sheet,
     /// Remove every key).
     fn backups(&self, _into: &mut Backups) {}
-    /// What a lock that changes the mode would lose that a plain lock
+    /// What a change of mode the person chose would lose that a plain lock
     /// carries (a backup under way); none by default. The derive, `Option`,
     /// `Vec`, arrays, tuples and `Flow` (through `StepFlow::lost_by_move_in`)
     /// forward it; the runtime collects it into `Facts::lost_by_move` with
-    /// `holds`, and a move refuses for it (§7.4).
+    /// `holds`, and that change's Lock sheet names it (§7.4).
     fn lost_by_move(&self) -> Losses { Losses::NONE }
 }
 
@@ -950,7 +950,7 @@ session pane draws the files held; one owner keeps one list (K8). Turned down: a
 others message, which would be a fourth owner for one list.
 
 **Built:** the key store, the keys held for their backup, which a lock carries as the session's `session.held-keys` entry (05 §7.4) so that a key made here and not yet written stays held after the restart (the keys the session holds; the backup flows' subjects stay in the flow's own entry), the session's randomness, the wallets with the wallets waiting for their sheet, the Inbox and the Outbox, `Sign` and `SignMessage` (each on a job over the masters behind their `Arc`, nothing kept) and the session pane's model (`faraday-session`); `PutInbox`, an arrival in the Inbox (`Files::put_inbox`: the same file read again is not listed twice, a different file under a name the Inbox has goes under `stem-2.ext` and the answer says `Renamed`, a vault by length and tag whose header does not read is `Other`, a file that reads as a secret, in any of the text forms SECURITY-MODEL's "What counts as secret text" names, or that reads as no text and no kind the reader names, is held as one); what the Inbox's files give together, read through `Read::found` by file handle (`found.rs`: the wallets the wallet files describe, once each by descriptor with the session's own and whether each is loaded, the seeds the words files make by fingerprint with the loaded keys, and the account keys no wallet here uses; each file is read once, when it comes in or, for a public file a lock carried, when the session starts, and the sets are put together in `update` whenever files, wallets or keys change and once at the start, never while drawing, and gone with the files at a lock), and `Read::file_len`, the length of a held file; a PSBT waiting to be signed and the vaults' marks on the pane are not. What the Inbox's files give only together (a words file with the passphrase file named `passphrase-` and the fingerprint they make, at most 64 pairs worked out, and SLIP-39 shares and codex32 strings by their set) is worked out from the bytes when the list of Inbox files or a name in it changes: `Found` lists the seed once with all its files, a set short of its threshold as a waiting line, and a file of one extended private key or hex master seed as the seed it makes.
-**Open:** a wallet's backup flow releases its keys once every stick is written (`Release`, and `ReleaseAway` for those not in the session then), and `Release` is sent too by the wallets area for a key Back up keeps only on paper once its other items are done and when the SLIP-39 shares of a key made here are typed back in Add a key, in each case only where no other wallet's backup keeps that key, so another carried hold of a session key ends only at power-off or at a lock that changes the mode (a GPG key's or Secure Boot keys' flow holds no key of the session, as on `main`, so it has none to release: such a key waits only in its flow, and no longer once its last stick is written); what the Inbox gives does not yet read a words file paired with a passphrase file, a key line or a master seed in hex, SLIP-39 or codex32 shares, or a wallet rebuilt from split sheets.
+**Open:** a wallet's backup flow releases its keys once every stick is written (`Release`, and `ReleaseAway` for those not in the session then), and `Release` is sent too by the wallets area for a key Back up keeps only on paper once its other items are done and when the SLIP-39 shares of a key made here are typed back in Add a key, in each case only where no other wallet's backup keeps that key, so another carried hold of a session key ends only at power-off or at a change of mode the person chose (a GPG key's or Secure Boot keys' flow holds no key of the session, as on `main`, so it has none to release: such a key waits only in its flow, and no longer once its last stick is written); what the Inbox gives does not yet read a words file paired with a passphrase file, a key line or a master seed in hex, SLIP-39 or codex32 shares, or a wallet rebuilt from split sheets.
 
 The vault composite holds the open vaults (`faraday_keys::vault::OpenVaults`) and the vault
 features' states (section 01, §4.3). The settings owner holds the person's choices.
@@ -968,6 +968,9 @@ pub mod session {
         fn waiting(&self) -> &[WaitingItem];              // PSBTs to sign, keys held for backup
         fn inbox(&self) -> &[FileView];
         fn outbox(&self) -> &[FileView];
+        /// Whether a file of the Inbox was read from a stick, which then holds it too; `false`
+        /// for a scanned file, and for a reader that holds no files.
+        fn read_from_stick(&self, id: FileId) -> bool;
         /// The length of the bytes of a held file, which the view does not show (what Show as QR
         /// is offered by); `None` for a file not held, and for a reader that holds no files.
         fn file_len(&self, id: FileId) -> Option<usize>;
@@ -1288,11 +1291,11 @@ and `from`'s keys differ in number, and (`Refusal::Gone`) when the wallet is not
 (`wallet.rs` `merge_key_ticks`, `keycheck.rs` `merge_ticks`) ignored a tick for a key not in the
 wallet and merged the rest. **Built:** `Msg::Ticked` and its merge in `faraday-wallets`. After the merge the feature sends `KeepTicks` (the wallet, the sheet's policy and its ticks), and each open vault's wallet record of the same wallet (`same_text`, so another key order is the same wallet) takes the ticked keys as the places of its own keys (`faraday-vaults` `ticks`): none is cleared, a place past the record's most is left out, a record that would not change is not written, and a vault written is `Changed::Edited`. A sheet with nothing ticked, or whose ticks do not match its keys in number, writes nothing. A vault that is read-only or being sealed is not written and named in `NotAll`; `main` skipped any vault its store called locked (read-only or sealing) without a word; `next` names it. No word is shown for any refusal, as on `main`. When a wallet comes from a vault (`WalletCame`, source a vault), the feature reads the ticks of every open vault's record of the same wallet into its key checks, key by key and never by place, as `main`'s load did; a wallet already held, or one that did not come from a vault, takes none. The wallets area takes a sheet's ticks as `Msg::Registered { wallet, from, ticks }` and sends them on as `Msg::Ticked`: at once where the wallets feature holds the wallet, else (refused as `Gone`: the session adds a wallet before the feature hears its `WalletCame`) held in the area until the wallet's `WalletCame` has reached the feature, dropped as the wallet goes and at a lock. A key's tick toggled by hand on the wallet's card (`main`'s `vault_toggle_tick`) is sent as `SetTick`, the key and whether it is now ticked: each open vault's record of the same wallet sets the key, or clears it, matched by the key and never by its place, so a vault never keeps vouching for a key the person unticked; a press the card does not take (a key a loaded key gives, a wallet not held) sends nothing. **Open:** nothing sends `Msg::Registered` yet: Spend's `Said::Registered` names the wallet and its ticks but not its id or the policy the sheet asked about, and Spend is the signing area's child, so the way up through the device composite is the next step. Not held by a test: the read-only refusal (a read-only document cannot be made from a made vault).
 
-- Built: the settings owner holds the choices and the mode asked for, reads the boot stick's settings file by `main`'s rules (`faraday-settings`'s `file`), answers `Set`, and carries `settings.kept` and `settings.mode` (both `any_mode`); a mode press is refused when it is the mode in use, and `Press::ModeLock` asks the Lock sheet through `Top::ModeLock` (05 §1.1).
+- Built: the settings owner holds the choices and the mode asked for, reads the boot stick's settings file by `main`'s rules (`faraday-settings`'s `file`), answers `Set`, and carries `settings.kept` and `settings.mode` (a chosen change of mode carries the second alone, 05 §7.3); a mode press is refused when it is the mode in use, and `Press::ModeLock` asks the Lock sheet through `Top::ModeLock` (05 §1.1).
 
 - Built: the settings owner's Settings page (cards on the menu page: Mode, Appearance, Lock and power, Time, Display, What is remembered, About, and the search's words), Set the time (`faraday-settings`'s `clock`: a real date from 2020 to 2099, a 24-hour time, Set offered only once a zone is chosen, Enter setting with none, Keep this time with a clock reading) and the version (`version_label`, `version_line`, `parse_version_output`); a lock settles the mode it carried in the owner's `carry`; the Demo and Starter products route a mode change to the Lock sheet. Remove every key, beside Lock while a key is loaded and in the error tone (F332 point 6), is the power feature's, as Lock is (the device and Demo products route it): while a key loaded is in no open vault, vault open or not, and has no copy by hand checked in the backup under way (`main`'s `keys_kept_nowhere`), its sheet names each such key as kept nowhere else, says every key loaded is removed from memory, and offers Cancel and Hold to remove every key (F136); otherwise it removes every key at one press. Either way it is the session's `RemoveAll`, and the wallets stay. Delete from the stick, in a stick file's ⋮ menu on the visit (F54), takes the error tone too (F332 point 6). Remove from session, the last row of the wallet card's What you can do, takes the error tone too (F332 point 6) and acts at once, as on `main`.
 
-- Built: the mode change's Lock sheet: `Top::ModeLock` carries the mode asked (`Mode::index`), the power feature keeps it with the open sheet (public, gone when the sheet closes or a lock begins) and draws "Change to X?", the list of what the lock wipes (each key with its state, wallets, the files for the stick), and "Lock and use X" (05 §1.1). **Built:** "Lock without sealing" in place of the sealing Lock while a vault will not fit or `seal_waits`, with its lines; a Lock that stops after the sheet's Lock shows the sheet again with the mode still asked (the owner's call of 2026-11-30, matching `main`). **Built:** the sheet names a backup under way the move drops (`Facts::lost_by_move`, "Lock loses {}" in the error tone, 05 §7.4) and has no Kept list: a mode change keeps nothing but the mode, and the files for the stick are under Wiped; the plain Lock sheet's Kept list is 05 §1.1's.
+- Built: the mode change's Lock sheet: `Top::ModeLock` carries the mode asked (`Mode::index`), the power feature keeps it with the open sheet (public, gone when the sheet closes or a lock begins) and draws "Change to X?", the list of what the lock wipes (each key with its state, wallets, the files for the stick), and "Lock and use X" (05 §1.1). **Built:** "Lock without sealing" in place of the sealing Lock while a vault will not fit or `seal_waits`, with its lines; a Lock that stops after the sheet's Lock shows the sheet again with the mode still asked (the owner's call of 2026-11-30, matching `main`). **Built:** the sheet names all that the change drops and has no Kept list, as a mode change keeps nothing but the mode (05 §7.3): under Wiped, a backup under way (`Facts::lost_by_move`, "Lock loses {}" in the error tone), each open vault with changes ("{vault} · Changes not sealed", the error tone; a vault a line of the sheet already names as one the lock loses is not named again), a vault no stick has, whole ("{vault} · nowhere else", its changes not named beside it), the files for the stick, the files from the stick, the files no stick is known to have (the error tone), the settings no stick has and a time set by hand. A key or a wallet is said to be in a vault only where that vault's file on a stick holds it, and a wallet on the stick only where its own file came from one; else it is nowhere else (05 §1.1). Its Not now leaves everything as it was, the vault open and not sealed; the plain Lock sheet's Kept list is 05 §1.1's.
 
 - Built: the device product draws the Settings page from the settings owner's own model (`faraday-settings`'s `anchor` by its page), and Back on Set the time goes to Settings (while no sheet is up), or, where GPG's **Sign with {key}** opened it, back to that vault page: every way out of Set the time (Back, Escape, Set, Enter, Keep this time) sends `Top::SetTimeDone`, and the app shows again the page it kept at `Top::SetTimeAndBack` (F63). Leaving Settings by the navigation gives the settings owner `Notice::Left` (`Top::SettingsLeft`), so Set the time is given up. Settings is reached on every window: the rail's and the sidebar's destination under a divider (the rail beside windows 600 dp and wider and short compact windows that are not the small panel), the top app bar's ⋮ menu where the navigation bar is drawn (a phone), and the small panel's Home.
 
@@ -1547,11 +1550,10 @@ pub enum Followed {
   removed), and no `Holds::asks_first` in `view.facts.holds` but the asker's own, which
   `Follow`'s losses name because it carries them across the move (an open vault with unsealed
   changes, or another flow's keys kept nowhere, refuses; Make a new wallet's own keys kept nowhere
-  do not), and no loss in `view.facts.lost_by_move` but the asker's own: what a lock that changes
-  the mode would lose and a plain lock carries, which each state names in
-  `AtLock::lost_by_move` (a backup under way: a backup flow's key made and not all written, shown
-  or beside, or a hold it carries for one, whose entries cross no mode change, 05 §7.4; the plain
-  Lock sheet does not name it). A secret typed in another flow
+  do not). A backup under way (`AtLock::lost_by_move`: a backup flow's key made and not all
+  written, shown or beside, or a hold it carries for one) does not refuse: the move's lock carries
+  its entries (05 §7.3), and only a change of mode the person chose drops them. A secret typed in
+  another flow
   (`Holds::typed`) does not refuse. The owner's call, 2026-11-30: `main`'s empty test counted keys
   and wallets alone because `main` moved in place, and a move here is a sealing lock with no sheet; `view.mode.practice` is false; `view.mode.offered` has the
   network's mode (§11; a network's mode is never Practice); no move was answered in this build.
@@ -1603,7 +1605,7 @@ cosigner's key on another network moves an empty session, and the flow opens aga
 with the key offered again), Spend's (a PSBT of another network moves an empty session, and Spend
 opens again with the PSBT), Restore's wallet offered (section 05 §7.4: a whole description of
 another network, scanned or from Files' Load the wallet, moves an empty session, and Restore opens
-again on its slots), and a backup under way refusing the move (`lost_by_move`). Not built: the
+again on its slots), and a backup under way carried by the move. Not built: the
 other features that take in a wallet send no `Follow` (the Core wallet import reads only a file of
 the mode's network, and its file is one a lock drops; the descriptor calculator adds a typed
 descriptor), so each stays refused (A36).
@@ -1962,7 +1964,7 @@ on, as `main`'s was. As on `main` it governs the seal alone:
 
 **A vault closed, and a lock.** A vault closed lets go of what was read from it; what waits stays
 until a lock. What was noted this power-on, written into a vault or not (`pending` is never emptied by a seal), is carried across a lock as `main`'s memory was: the entry
-`vault-seal.signed-amounts` (`any_mode`, 05 §7.4), a `Public` list of each noted transaction's hash
+`vault-seal.signed-amounts` (05 §7.4; a change of mode the person chose drops it), a `Public` list of each noted transaction's hash
 and amounts, put by the owner's `carry` and taken in its `start`, which restores them oldest first
 under the 1,000 cap. What an open vault held is not carried: the vault holds it. The amounts are a
 `#[lock(session)]` field of the composite's state: not secret, and what waits alone holds nothing a

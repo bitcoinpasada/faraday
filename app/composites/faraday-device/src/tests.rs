@@ -1380,11 +1380,11 @@ fn the_one_search_holds_what_is_typed_and_finds_guide_words() {
     assert!(state.find_focused());
 }
 
-/// Invariant: A backup under way that the last build carried (a key that waits for its backup) is named through the device composite as what a lock changing the mode would lose, and a device with none names nothing.
-/// Regression: The device's state does not pass the backup flow's `lost_by_move` up, so the session moves an empty session to another network and drops a backup under way with no sheet.
+/// Invariant: A backup under way that the last build carried (a key that waits for its backup) is named through the device composite as what a change of mode the person chose would lose, and a device with none names nothing.
+/// Regression: The device's state does not pass the backup flow's `lost_by_move` up, so the sheet of a change of mode does not name the backup under way it drops.
 /// Owner: app
 #[test]
-fn a_backup_under_way_is_what_the_device_would_lose_by_a_move() {
+fn a_backup_under_way_is_what_the_device_would_lose_by_a_change_of_mode() {
     let view = TestView::device();
     let cx = view.ctx();
     let mut held = Carried::from_carry(

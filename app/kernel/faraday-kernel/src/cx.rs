@@ -163,9 +163,9 @@ pub struct Facts {
     /// What every top state says of the backups under way (a copy checked, a wallet
     /// left part way), collected with `holds` after each event; read-only, and not latched (03 §2.3).
     pub backups: Backups,
-    /// What every top state names that a lock changing the mode would lose and a plain lock
-    /// carries (`AtLock::lost_by_move`), collected with `holds`; not latched. A move refuses for
-    /// any of it but the asker's own (03 §7.4).
+    /// What every top state names that a change of mode the person chose would lose and a plain
+    /// lock carries (`AtLock::lost_by_move`), collected with `holds`; not latched. That change's
+    /// Lock sheet names it (03 §7.4).
     pub lost_by_move: Losses,
     /// The last frame drew a step flow: the flow template marks its step on the frame
     /// (`FrameOut::step`), so every flow sets it by being drawn, and nothing else does. Set after

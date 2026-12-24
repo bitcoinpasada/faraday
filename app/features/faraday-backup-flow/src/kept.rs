@@ -27,9 +27,9 @@ pub(crate) const MAX_PLACES: usize = 10_000;
 pub(crate) const MAX_SLOTS: usize = 20_000;
 
 /// The carry's entry for the flow: written at a lock after the step reset, read once by `start`.
-/// Not `any_mode`: `main` kept nothing at a lock that changes the mode (`save_boxes_for_lock`), so the
-/// flow, like the holds, is gone after Practice to real and back.
-pub const KEPT: CarryName = CarryName::new(KEPT_NAME, true, false);
+/// A change of mode the person chose drops it, as every entry (05 §7.3), so the flow, like the
+/// holds, is gone after Practice to real and back.
+pub const KEPT: CarryName = CarryName::new(KEPT_NAME, true);
 
 /// The name of `KEPT`'s entry in the carry.
 pub(crate) const KEPT_NAME: &str = "backup_flow.kept";

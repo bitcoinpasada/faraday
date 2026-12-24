@@ -16,7 +16,7 @@ use crate::kind::Kind;
 
 /// The entry: written first, at every lock that does not change the mode (as `main` kept nothing
 /// at one that does), read once by `start`.
-pub const HOLDS: CarryName = CarryName::new("backup_flow.holds", true, false);
+pub const HOLDS: CarryName = CarryName::new("backup_flow.holds", true);
 
 /// The most holds one entry carries: far beyond the keys a session makes.
 const MAX_HOLDS: usize = 1024;

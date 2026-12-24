@@ -10,7 +10,7 @@ use faraday_text::{Text, text};
 use crate::record::{KefMark, Record, Spot};
 
 /// What a lock carries of the records.
-pub const KEPT: CarryName = CarryName::new("backups_list.records", false, true);
+pub const KEPT: CarryName = CarryName::new("backups_list.records", false);
 
 /// The records as the carried bytes hold them.
 #[derive(Public, PartialEq, Eq)]

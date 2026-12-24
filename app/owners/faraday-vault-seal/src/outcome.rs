@@ -7,7 +7,7 @@ use faraday_keys::vault::VaultId;
 use faraday_text::Text;
 
 /// What is carried across a lock: one entry for every vault the lock met.
-pub const SEALED: CarryName = CarryName::new("vault-seal.sealed", false, false);
+pub const SEALED: CarryName = CarryName::new("vault-seal.sealed", false);
 
 /// Why a vault was not sealed. Each word is `main`'s: the seal's own refusals, kept as facts.
 #[derive(Public, CarryValue, Copy, PartialEq, Eq)]

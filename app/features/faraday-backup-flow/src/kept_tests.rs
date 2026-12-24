@@ -860,11 +860,11 @@ fn a_made_flow_names_the_files_it_keeps_for_its_writes_until_it_is_done() {
     }
 }
 
-/// Invariant: A backup whose key is made and not all written (the flow shown or one beside it), or a hold carried for one, is named as what a lock that changes the mode would lose, and not as what a plain lock loses; a flow with nothing made names nothing.
-/// Regression: A move to another network (a lock that changes the mode, which carries no backup) drops a GPG, Secure Boot or wallet backup under way with no sheet, or a plain Lock that carries the backup asks first as if it lost it.
+/// Invariant: A backup whose key is made and not all written (the flow shown or one beside it), or a hold carried for one, is named as what a change of mode the person chose would lose, and not as what a plain lock loses; a flow with nothing made names nothing.
+/// Regression: A change of mode, which carries no backup, drops a GPG, Secure Boot or wallet backup under way with no word of it on its sheet, or a plain Lock that carries the backup asks first as if it lost it.
 /// Owner: app
 #[test]
-fn a_backup_under_way_is_what_a_move_would_lose() {
+fn a_backup_under_way_is_what_a_change_of_mode_would_lose() {
     use faraday_kernel::Feature;
     let v = TestView::device();
     let cx = v.ctx();

@@ -5,8 +5,8 @@
 
 use faraday_kernel::{CarryName, CarryValue, Public};
 
-/// "boot_import.looked": not `any_mode`, as `main` kept nothing at a lock that changes the mode.
-pub const LOOKED: CarryName = CarryName::new("boot_import.looked", false, false);
+/// "boot_import.looked": that the boot stick was looked at.
+pub const LOOKED: CarryName = CarryName::new("boot_import.looked", false);
 
 /// The boot stick was looked at. Written only where it was.
 #[derive(Public, CarryValue, Copy, PartialEq, Eq)]

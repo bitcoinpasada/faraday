@@ -55,7 +55,7 @@ On the device a lock ends the process and the kernel zeroes its pages. The wipe 
 | `at_lock` | wipe what a lock wipes | the lock's wipe (§4, step 6) |
 | `held_files` | the names of files held for something under way (a file in a backup) | the stick visit, through `Facts::held_files` |
 | `backups` | what the backups under way say of their seeds and wallets (a copy checked, a wallet left part way) | a key's details, the Lock sheet and Remove every key, through `Facts::backups` |
-| `lost_by_move` | what a lock that changes the mode would lose that a plain lock carries | a mode change, which refuses for it (03 §7.4) |
+| `lost_by_move` | what a change of mode the person chose would lose that a plain lock carries | the Lock sheet of that change, which names it (03 §7.4) |
 
 ## 4. The derive and its marks
 
@@ -114,7 +114,9 @@ lock, a mode change, an empty session's move (rule R19, 05 §7.2):
 5. **Carry.** `Feature::carry` puts what the next scope needs into `Carried`, by name (05 §7.3,
    §7.4): `Public` entries only. The Inbox's and Outbox's files are `CarriedFiles`, which the
    runtime hands to the session owner alone (`FilesOwner`, R21); the Outbox holds only files let
-   in held or as a public file of a named kind (R21a).
+   in held or as a public file of a named kind (R21a). A change of mode the person chose then
+   drops every file, and every entry but the mode and the input counts; an empty session's move
+   drops nothing (05 §7.3).
 6. **Wipe.** `AtLock::at_lock` on every top state; in a debug build the runtime asserts every
    `holds()` is now all false (rule A12, `runtime/faraday-runtime/src/lock.rs`).
 7. **Drop.** The replies waiting, the memo, the log, the frame's output and the scope's states are

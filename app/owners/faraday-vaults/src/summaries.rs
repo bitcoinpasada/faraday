@@ -9,7 +9,7 @@ use faraday_text::Text;
 /// What the vault owner carries across a lock (05 §7.4, "vault summaries"): each vault's file,
 /// name, entry count, copies and which copy came from which. Hashes of vault files and names are
 /// public, never a record or a key; `main` kept them for the whole power-on.
-pub const SUMMARIES: CarryName = CarryName::new("vaults.summaries", false, true);
+pub const SUMMARIES: CarryName = CarryName::new("vaults.summaries", false);
 
 /// What is remembered of one vault.
 #[derive(Public, CarryValue, PartialEq, Eq)]

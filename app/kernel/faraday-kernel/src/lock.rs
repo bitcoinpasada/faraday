@@ -34,9 +34,9 @@ pub trait AtLock {
     /// Say what this state knows of the backups under way (a copy checked, a wallet
     /// left part way). Only reads, and public values only. Says nothing by default.
     fn backups(&self, _into: &mut Backups) {}
-    /// What a lock that changes the mode would lose that a plain lock carries (a backup under
-    /// way, whose entries cross no mode change): a move refuses for it (03 §7.4). The Lock sheet
-    /// of a plain lock does not name it. None by default.
+    /// What a change of mode the person chose loses that a plain lock and an empty session's move
+    /// carry (a backup under way): that change's Lock sheet names it, and no other sheet does
+    /// (03 §7.4). None by default.
     fn lost_by_move(&self) -> Losses {
         Losses::NONE
     }
@@ -293,7 +293,19 @@ impl CarriedFiles {
 }
 
 /// The runtime's own entry (05 §7.4): this lock was an empty session's move.
-pub const MOVED: CarryName = CarryName::new("runtime.moved", false, true);
+pub const MOVED: CarryName = CarryName::new("runtime.moved", false);
+
+/// The settings owner's entry of the mode asked for, which a chosen change is for (05 §7.4).
+pub const MODE_ASKED: CarryName = CarryName::new("settings.mode", false);
+
+/// The devices feature's entry of the inputs' counts: what a device did at the door is known
+/// whatever the mode, as `main` keeps it beside its boxes and not in them (05 §7.4).
+pub const INPUT_COUNTS: CarryName = CarryName::new("devices.input-counts", false);
+
+/// All that a change of mode the person chose carries (`docs/MODES.md` §2, item 6): no other
+/// entry and no file. The names stand here, and not in their features, so that nothing is let
+/// through by the feature it belongs to.
+const KEPT_BY_A_CHANGE: [CarryName; 2] = [MODE_ASKED, INPUT_COUNTS];
 
 /// What the runtime's moved entry holds: nothing but that it is there.
 #[derive(Public, CarryValue, Copy, PartialEq, Eq)]
@@ -303,7 +315,6 @@ pub struct Moved;
 struct Entry {
     name: Text,
     first: bool,
-    any_mode: bool,
     bytes: Bytes,
 }
 
@@ -312,17 +323,12 @@ struct Entry {
 pub struct CarryName {
     name: &'static str,
     first: bool,
-    any_mode: bool,
 }
 
 impl CarryName {
     /// A feature's crate declares each of its names as a `const` (09 §4.1).
-    pub const fn new(name: &'static str, first: bool, any_mode: bool) -> Self {
-        CarryName {
-            name,
-            first,
-            any_mode,
-        }
+    pub const fn new(name: &'static str, first: bool) -> Self {
+        CarryName { name, first }
     }
 }
 
@@ -368,7 +374,6 @@ impl Carried {
         self.entries.push(Entry {
             name: Text::of(name.name),
             first: name.first,
-            any_mode: name.any_mode,
             bytes,
         });
     }
@@ -415,7 +420,6 @@ impl Carried {
                 .map(|(name, bytes)| Entry {
                     name,
                     first: false,
-                    any_mode: false,
                     bytes,
                 })
                 .collect(),
@@ -441,7 +445,6 @@ impl Carried {
                 .map(|entry| Entry {
                     name: Text::of(entry.name.as_str()),
                     first: entry.first,
-                    any_mode: entry.any_mode,
                     bytes: Bytes::new(entry.bytes.expose().clone()),
                 })
                 .collect(),
@@ -461,10 +464,14 @@ impl Carried {
         self.idle
     }
 
-    /// The runtime's: a lock that changes the mode carries only the entries marked `any_mode`
-    /// (05 §7.3). The files, which are not in it, stay.
-    pub fn keep_any_mode(&mut self) {
-        self.entries.retain(|entry| entry.any_mode);
+    /// The runtime's: a change of mode the person chose carries [`KEPT_BY_A_CHANGE`] and nothing
+    /// else (05 §7.3). The files, which are not in it, the runtime drops beside this.
+    pub fn keep_for_a_change(&mut self) {
+        self.entries.retain(|entry| {
+            KEPT_BY_A_CHANGE
+                .iter()
+                .any(|kept| entry.name.as_str() == kept.name)
+        });
     }
 }
 

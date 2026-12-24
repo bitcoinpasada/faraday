@@ -144,9 +144,8 @@ pub struct Signature {
 
 /// "messages.signed-files": the signed messages' files and the keys that signed them, so a file
 /// held back for its key's backup stays held after a lock, as the file stays in the Outbox
-/// (`main`'s `signed-files` entry). Not `any_mode`: a lock that changes the mode empties the
-/// Outbox too.
-pub const SIGNED_FILES: CarryName = CarryName::new("messages.signed-files", false, false);
+/// (`main`'s `signed-files` entry). A change of mode the person chose drops both.
+pub const SIGNED_FILES: CarryName = CarryName::new("messages.signed-files", false);
 
 /// A signed message's file in the Outbox and the key that signed it (`main`'s `SignedFile`). The
 /// key is told by its fingerprint: the session's view of a key gives no more that lasts a lock.
