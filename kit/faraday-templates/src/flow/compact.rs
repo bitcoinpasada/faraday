@@ -3,8 +3,10 @@
 //! action never scrolls away. The bar's height is known from the model, so the page is laid out
 //! for it in the same frame (04 §12.4).
 
+use faraday_atoms::button::{ButtonModel, Style};
 use faraday_atoms::region::Region;
-use faraday_atoms::{Pressed, Ui};
+use faraday_atoms::{Offered, Pressed, Ui};
+use faraday_molecules::buttons::ButtonsModel;
 use faraday_tokens::dims::{
     COLUMN_MAX, FLOW_END_PAD, FLOW_PIN_H, FLOW_PIN_TOP, GAP, MARGIN_COMPACT,
 };
@@ -52,10 +54,26 @@ pub(crate) fn page<A: Pressed>(m: &FlowModel<'_, A>, ui: &mut Ui<'_, A>, (cw, h)
     let clip = ui.rect(0.0, 0.0, cw, view_h);
     ui.anchor(m.step);
     ui.set_step(m.step);
-    let open = ui.region_open(Region::new(card_scroll(m.step, m.pane), clip));
+    let card = card_scroll(m.step, m.pane);
+    let open = ui.region_open(Region::new(card, clip));
     let used = column(m, ui, (x, GAP, w), (pin.is_some(), true, pin.is_none()));
     ui.region_close(open, GAP + used + FLOW_END_PAD - view_h);
-    if let Some(forward) = pin {
+    // Read from where the card is drawn, never kept: a card that grows (its table shown) or is
+    // scrolled back up has its end out of view again. Half a unit is what rounding to pixels
+    // may leave.
+    let below = GAP + used - (ui.scroll_of(card) + view_h);
+    if let (Some(_), Some((label, press))) = (pin, m.read_to_end.as_ref())
+        && below > 0.5
+    {
+        let on = Forward::Buttons(ButtonsModel::row(vec![ButtonModel {
+            label: label.clone(),
+            style: Style::Filled,
+            offered: Offered::Yes(press(card)),
+            chosen: false,
+            icon: None,
+        }]));
+        pin_bar((m, &on), ui, (cw, h), notes);
+    } else if let Some(forward) = pin {
         pin_bar((m, forward), ui, (cw, h), notes);
     }
 }

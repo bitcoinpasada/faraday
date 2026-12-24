@@ -421,20 +421,40 @@ impl Spend {
 
     /// The held file's bytes asked: the flow opens on them. `stick` is the one Import and sign
     /// brought the file from, the spend's own only once the file opens as one.
-    fn open_file(&mut self, id: FileId, stick: Option<Text>) -> FlowFx<Spend> {
+    /// Asks for the bytes of a held file to open as a spend; `brought` is [`Own::Brought`].
+    fn open_file(&mut self, id: FileId, stick: Option<Text>, brought: bool) -> FlowFx<Spend> {
         let ticket = self.opening.begin();
         FlowFx::<Spend>::none().change(
             TakeFile(id),
-            (ticket, id, stick),
-            |(ticket, file, stick), done| {
+            (ticket, id, stick, brought),
+            |(ticket, file, stick, brought), done| {
                 FlowMsg::Own(Own::Taken {
                     ticket,
                     file,
                     stick,
+                    brought,
                     done,
                 })
             },
         )
+    }
+
+    /// Costs a PSBT read and a txid, and what `collect` costs. A PSBT brought while a spend is
+    /// open (`main`'s `spend_backup_psbt_for_open_spend`): a copy of the spend's own transaction
+    /// is collected into it, and another transaction is refused by name while the spend is not
+    /// finished. None where a new spend may start, or for a file that is no PSBT.
+    fn joined(&mut self, name: &Text, bytes: &Bytes, cx: &Ctx<'_>) -> Option<FlowFx<Spend>> {
+        let open = self.open.as_ref()?.work.spend.txid;
+        let (other, _) = crate::read::read_psbt_kept(cx, bytes.expose())?;
+        if other.unsigned_tx().compute_txid() == open {
+            return Some(if self.collect(name, bytes, cx) {
+                self.part_out(cx)
+            } else {
+                FlowFx::<Spend>::none()
+            });
+        }
+        (!self.finished())
+            .then(|| FlowFx::<Spend>::none().note(Said::AnotherUnderWay(name.clone())))
     }
 
     /// Whether the spend open is finished: its last step's button then locks and writes, or goes
@@ -675,13 +695,15 @@ impl Spend {
             }
             Own::Registered(done) => self.registered(done, cx),
             Own::Confirmed(done) => self.confirmed(done, cx),
-            Own::File(id) => self.open_file(id, None),
-            Own::FileFrom(id, stick) => self.open_file(id, Some(stick)),
+            Own::File(id) => self.open_file(id, None, false),
+            Own::FileFrom(id, stick) => self.open_file(id, Some(stick), false),
+            Own::Brought(id) => self.open_file(id, None, true),
             // The answer of the file asked for last, and of no spend given up since.
             Own::Taken {
                 ticket,
                 file,
                 stick,
+                brought,
                 done,
             } => {
                 if !self.opening.take(ticket) {
@@ -690,6 +712,9 @@ impl Spend {
                 let (Ok(bytes), Some(name)) = (done, file_name(cx, file)) else {
                     return FlowFx::<Spend>::none().note(Said::NoSuchFile);
                 };
+                if brought && let Some(fx) = self.joined(&name, &bytes, cx) {
+                    return fx;
+                }
                 let Some(fx) = self.offer(&name, &bytes, stick, cx) else {
                     return FlowFx::<Spend>::none()
                         .note(Said::NotOpened(Self::why_not(cx, bytes.expose())));

@@ -1,7 +1,7 @@
 # The Spend tab
 
 **Kind:** Spec
-**Open:** the one Your choices and one question a page of F351 (page 3 stacks its ways, `docs/FLOW-CONTAINER.md` §8.1); but for what the tab keeps over a lock (§2), what is loaded leading it (§2), the vault on page 3 with what follows its load (§3, §6), an export of two accounts (§4, page 3), the keys not checked over the addresses (§4, page 5), who signs (§3, page 8, and §6) and Spend from this wallet (§7), main's text, not yet checked against next's features: the three products carry only the features already ported (section 09 in `docs/spec/` lists them), and what it cites of main's `faraday-core` resolves at main's frozen commit.
+**Open:** the one Your choices and one question a page of F351 (page 3 stacks its ways, `docs/FLOW-CONTAINER.md` §8.1); but for what the tab keeps over a lock (§2), what is loaded leading it (§2), the start from the stick (§4, page 2), the vault on page 3 with what follows its load (§3, §6), an export of two accounts (§4, page 3), the keys not checked over the addresses (§4, page 5), who signs (§3, page 8, and §6) and Spend from this wallet (§7), main's text, not yet checked against next's features: the three products carry only the features already ported (section 09 in `docs/spec/` lists them), and what it cites of main's `faraday-core` resolves at main's frozen commit.
 
 Built in `faraday-core/src/spend_backup/mod.rs` (state and logic),
 `spend_backup/screen.rs` and `spend_backup/text.rs`, tested in `tests/all/spend_backup.rs`;
@@ -541,12 +541,14 @@ than sign, offers **Scan a key**, its Unlock buttons and **Collect a
 signature**, which opens *The other signatures*; with enough, **Can
 spend** (`docs/history/SCAN-TO-SIGN.md` §3). A PSBT
 for this wallet in Files starts the spend at once, on the transaction's
-review. While a spend is under way a PSBT read by the camera is
+review. While a spend is under way a PSBT read by the camera, or picked from Files on
+Bring the transaction here, is
 checked by its unsigned transaction's txid, on this tab and from Home's
 Scan alike: the spend's own is collected into it (its signatures
 merged) and the spend moves on, the same file twice changes nothing,
-and another transaction is refused with a toast naming Cancel, the
-file staying in Files and the spend kept. With no spend under way
+and another transaction is refused on this tab with a toast naming
+Cancel, and only filed by Home's Scan: the file stays in Files and the
+spend is kept. With no spend under way
 Home's Scan only puts the file in Files. Another wallet's spend gives
 way to this one, its PSBT staying in Files, once the question Start over asks is answered where a
 step of it is done. **It is loaded** does not mark the wallet checked: it says

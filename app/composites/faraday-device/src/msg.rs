@@ -78,6 +78,9 @@ pub enum Msg {
     /// Import and sign (the Files area's `SignFrom`): Spend opens on this file, brought in from the
     /// stick of this identity.
     SignFrom(faraday_kernel::FileId, faraday_text::Text),
+    /// Spend from a backup brought this PSBT (the wallets area's `SignPsbt`): Spend opens on it,
+    /// or keeps the spend under way.
+    SignBrought(faraday_kernel::FileId),
     /// A stick came in while something secret is held (the Files area's `LockFirst`): the sheet
     /// that asks for the lock it waits for.
     StickWaits,

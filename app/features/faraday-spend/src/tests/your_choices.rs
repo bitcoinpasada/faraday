@@ -83,8 +83,10 @@ fn a_verified_change_output_is_a_row_under_transaction_that_opens_it() {
     continue_to(&mut flow, &tv, Step::Transaction);
     // The spend's second output is its change, at 1/0.
     let change = flow.inner().open().expect("a spend").work.table.outputs[1]
-        .address
-        .clone();
+        .to
+        .address()
+        .expect("an address")
+        .to_owned();
     let label = Text::fill(EN.step_change_path, &["0"]);
     let rows = subs(&flow, &tv, EN.app_transaction);
     assert_eq!(rows.len(), 1);

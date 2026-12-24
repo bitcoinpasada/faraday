@@ -278,6 +278,8 @@ pub enum Said {
     NotOpened(crate::NotOpened),
     /// The file asked for is no longer held.
     NoSuchFile,
+    /// The PSBT of this name is for another transaction than the spend under way, which stays.
+    AnotherUnderWay(Text),
     /// A key was loaded from the open vault of this name.
     LoadedFrom(faraday_bip::keys::Fingerprint, Text),
     /// A key an open vault keeps was not loaded.

@@ -1596,6 +1596,9 @@ pub const FLOW_DIVIDER_CLEAR: f32 = 24.0;
 /// The height of the pin bar a step flow keeps at the small panel's foot for its forward action.
 pub const FLOW_PIN_H: f32 = 64.0;
 
+/// What stays in view of a page scrolled a view down by a press, so the reader finds the place.
+pub const SCROLL_VIEW_KEEP: f32 = 48.0;
+
 /// The small panel's pin bar: the room over its first line, under the hairline.
 pub const FLOW_PIN_TOP: f32 = 10.0;
 /// The least unit the tracks are drawn at to fit a window's height, for

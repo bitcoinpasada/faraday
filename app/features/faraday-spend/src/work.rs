@@ -548,7 +548,7 @@ impl Work {
             crate::table::Whose::Own {
                 change: true,
                 index,
-            } => Some((index, row.address.as_str())),
+            } => row.to.address().map(|a| (index, a)),
             _ => None,
         })
     }

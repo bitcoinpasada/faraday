@@ -97,6 +97,14 @@ impl Msg {
         Msg::Spend(faraday_kernel::FlowMsg::Own(faraday_spend::Own::File(id)))
     }
 
+    /// As [`Msg::spend_file`], for a PSBT Spend from a backup brings: a spend under way is kept.
+    #[must_use]
+    pub fn spend_brought(id: faraday_kernel::FileId) -> Msg {
+        Msg::Spend(faraday_kernel::FlowMsg::Own(faraday_spend::Own::Brought(
+            id,
+        )))
+    }
+
     /// As [`Msg::spend_file`], for a PSBT Import and sign brought in from the stick of this identity.
     #[must_use]
     pub fn spend_from(id: faraday_kernel::FileId, stick: faraday_text::Text) -> Msg {

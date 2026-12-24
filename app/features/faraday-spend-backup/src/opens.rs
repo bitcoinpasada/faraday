@@ -47,6 +47,25 @@ pub enum Opens {
 /// public text only.
 pub struct Sheet(pub(crate) WalletConfirm);
 
+/// What a file read on What do you have? came to, where the list of what came in does not tell it
+/// (`main`'s `spend_backup_intake_file`).
+#[derive(Public, Copy, PartialEq, Eq)]
+pub enum Said {
+    /// A wallet's description, with a described wallet open already: it was not used.
+    DescriptionNotUsed,
+    /// A public key: it shows the wallet and cannot sign.
+    PublicKey,
+    /// A split sheet, the wallet not whole yet.
+    PartRead {
+        /// How many sheets are read.
+        part: usize,
+        /// How many of the wallet's keys they hold.
+        have: usize,
+        /// How many keys the wallet has.
+        of: usize,
+    },
+}
+
 /// The split sheets of Files read so far, put together as they come.
 #[derive(Default)]
 pub struct Sheets {
@@ -117,10 +136,9 @@ impl SpendBackup {
             // A transaction shows the kind one seed alone opens as.
             FileTaken::Transaction => self.by_transaction(file, cx),
             // The sheets are read as they come (`sheets_follow`) and open the wallet once whole.
-            FileTaken::Sheet
-            | FileTaken::DescriptionRead
-            | FileTaken::PublicKey
-            | FileTaken::InFiles => Fx::none(),
+            FileTaken::Sheet | FileTaken::InFiles => Fx::none(),
+            FileTaken::DescriptionRead => Fx::none().note(Said::DescriptionNotUsed),
+            FileTaken::PublicKey => Fx::none().note(Said::PublicKey),
         }
     }
 
@@ -308,7 +326,18 @@ impl SpendBackup {
         {
             return self.rebuild(cx);
         }
-        Fx::none()
+        let (came, quorum) = (
+            self.came().contains(&Came::File(file)),
+            self.sheets.pieces.quorum(),
+        );
+        match quorum {
+            Some((_, of)) if came && added && !ready => Fx::none().note(Said::PartRead {
+                part: self.sheets.read.len(),
+                have: self.sheets.pieces.keys().len(),
+                of,
+            }),
+            _ => Fx::none(),
+        }
     }
 
     /// Whether the split sheets in Files add up to a wallet: Rebuild is drawn only then.

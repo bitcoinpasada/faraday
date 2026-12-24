@@ -39,7 +39,56 @@ fn lead<'v>(view: &View<'v>) -> Option<&'v PsbtSeen> {
         .min_by_key(|seen| seen.sigs)
 }
 
+/// The PSBTs of Files that spend from the wallet of the card the tab was begun from, kept while
+/// that wallet and those files stand.
+pub(crate) struct CardPsbts {
+    wallet: WalletId,
+    /// Every PSBT of Files when it was worked out.
+    of: Vec<FileId>,
+    /// Those of them that spend from the wallet.
+    pays: Vec<FileId>,
+}
+
+faraday_kernel::plain_at_lock!(CardPsbts);
+
 impl SpendBackup {
+    /// Costs a script derivation for each PSBT in Files and place stated, where the wallet or the
+    /// files changed since. From a wallet's card, the PSBTs that spend from it are worked out for
+    /// Bring to list (`main`'s `spends_from` in `bring`); on the walk-through none are.
+    pub(crate) fn card_psbts_follow(&mut self, cx: &Ctx<'_>) {
+        let wallet = self.wallet().filter(|_| self.from_card());
+        let Some(w) = wallet.and_then(|id| cx.view.session.wallet(id)) else {
+            self.card_psbts = None;
+            return;
+        };
+        let session = cx.view.session;
+        let psbts = session.inbox().iter().filter(|f| f.kind == FileKind::Psbt);
+        let of: Vec<FileId> = psbts.map(|f| f.id).collect();
+        if matches!(&self.card_psbts, Some(kept) if kept.wallet == w.id && kept.of == of) {
+            return;
+        }
+        let pays = |id: &FileId| {
+            session
+                .psbt_seen(*id)
+                .is_some_and(|seen| spends(seen, &w.policy, cx))
+        };
+        self.card_psbts = Some(CardPsbts {
+            wallet: w.id,
+            pays: of.iter().copied().filter(pays).collect(),
+            of,
+        });
+    }
+
+    /// Whether Bring lists this PSBT: every one on the walk-through, from a wallet's card the
+    /// wallet's own.
+    pub(crate) fn lists_psbt(&self, id: FileId) -> bool {
+        !self.from_card()
+            || self
+                .card_psbts
+                .as_ref()
+                .is_some_and(|kept| kept.pays.contains(&id))
+    }
+
     /// Costs a script derivation for each wallet held and place stated. The wallet to spend from is
     /// chosen when the session says which: the only one, or the one the PSBT waiting in Files
     /// spends from (`main`'s `spend_backup_choose_only`). Those `leaving` the session are none.

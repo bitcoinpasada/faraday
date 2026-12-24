@@ -49,6 +49,25 @@ impl faraday_kernel::Worded for Refusal {
 
 impl Refused for Refusal {}
 
+impl faraday_kernel::Worded for crate::Said {
+    fn words(&self, show: &Show<'_>) -> Line {
+        use crate::Said;
+        let s = show.strings();
+        match self {
+            Said::DescriptionNotUsed => Line::Fixed(s.spend_backup_wallet_description_read),
+            Said::PublicKey => Line::Fixed(s.spend_backup_a_public_key),
+            Said::PartRead { part, have, of } => Line::Filled(Text::fill(
+                s.spend_backup_part_read_progress,
+                &[
+                    Text::num(*part as u64).as_str(),
+                    Text::num(*have as u64).as_str(),
+                    Text::num(*of as u64).as_str(),
+                ],
+            )),
+        }
+    }
+}
+
 pub(crate) type Pressed = FlowPress<Step, Press>;
 
 /// The bit of a card's More about this.
@@ -302,7 +321,7 @@ impl ShowFlow for SpendBackup {
             Step::Bring => self.bring_card(view, s),
             Step::Away => self.away_card(view, s),
         };
-        self.more_about(&mut blocks, view, s);
+        self.more_about(&mut blocks, view, s, self.starting(&a));
         Content(blocks)
     }
 }
@@ -425,10 +444,12 @@ impl SpendBackup {
         blocks: &mut Vec<Block<'s, Pressed>>,
         view: &View<'_>,
         s: &'s Strings,
+        starting: bool,
     ) {
         let page = self.open_page();
-        let noun = Words::of(s, view.facts.medium).noun();
-        let paras: Vec<Text> = match page {
+        let medium = Words::of(s, view.facts.medium);
+        let noun = medium.noun();
+        let mut paras: Vec<Text> = match page {
             Page::Map => vec![
                 Text::of(s.spend_backup_anyone_who_reads),
                 Text::of(s.spend_backup_nothing_done),
@@ -483,6 +504,18 @@ impl SpendBackup {
                 Text::fill(s.spend_backup_when_faraday, &[noun]),
             ],
         };
+        if starting && matches!(page, Page::Holding | Page::Safe) {
+            let start = [
+                Text::of(s.spend_backup_shut_the_computer),
+                Text::fill(s.spend_backup_plug_the_faraday, &[medium.started_from()]),
+                Text::fill(
+                    s.spend_backup_more_pick_boot_device,
+                    &[medium.started_from_full()],
+                ),
+                Text::fill(s.spend_backup_if_the_is_missing, &[noun, medium.a_noun()]),
+            ];
+            paras.splice(0..0, start);
+        }
         if paras.is_empty() {
             return;
         }
@@ -559,6 +592,13 @@ impl SpendBackup {
         blocks
     }
 
+    /// The walk-through has only just started: nothing has come in on What do you have? and no
+    /// wallet is open. The page then leads with where Faraday runs, and its More with how to
+    /// start a computer from the stick (`main`'s `starting`).
+    fn starting(&self, a: &Around) -> bool {
+        self.came().is_empty() && self.route().is_none() && !a.ready
+    }
+
     /// What do you have?: the ways in, what came in, the next question and the wallets open.
     fn holding_card<'s>(
         &'s self,
@@ -570,6 +610,15 @@ impl SpendBackup {
         let mut blocks = self.vault_ways(view, s);
         // An open vault's Load is the way forward: one filled button on the page.
         let loads = !to_load(view).is_empty();
+        if self.starting(a) {
+            let lead = if view.mode.online {
+                s.spend_backup_lead_desktop_copy
+            } else {
+                s.spend_backup_lead_running_offline
+            };
+            let from = Words::of(s, view.facts.medium).started_from();
+            blocks.push(line(Text::fill(lead, &[from])));
+        }
         blocks.push(say(s.spend_backup_scan_or_type));
         let scan_style = if a.ready {
             Style::Outlined
@@ -877,10 +926,12 @@ impl SpendBackup {
         let standing = Around::of(self, view).standing();
         if let Some(g) = self.guess(standing) {
             for way in g.tried() {
-                blocks.push(line(Text::fill(
-                    s.spend_backup_no_money,
-                    &[kind_name(s, way.kind)],
-                )));
+                let mut tried = Text::of(kind_name(s, way.kind));
+                if way.passphrase {
+                    tried.push(' ');
+                    tried.push_str(s.spend_backup_with_a_passphrase);
+                }
+                blocks.push(line(Text::fill(s.spend_backup_no_money, &[&tried])));
             }
             if g.none() {
                 blocks.push(say(s.spend_backup_none_of_these));
@@ -1070,21 +1121,35 @@ impl SpendBackup {
             .session
             .inbox()
             .iter()
-            .filter(|f| f.kind == FileKind::Psbt)
+            .filter(|f| f.kind == FileKind::Psbt && self.lists_psbt(f.id))
             .collect();
+        // The spend's own file, by the name it came under (as `main`): it takes no press.
+        let signing = |f: &faraday_kernel::session::FileView| {
+            self.spend()
+                .is_some_and(|open| open.source.as_str() == f.name.as_str())
+        };
         {
             blocks.push(say(s.spend_backup_in_files));
             blocks.push(Block::List {
                 rows: files
                     .into_iter()
-                    .map(|f| RowModel {
-                        headline: Shown::made(Text::of(f.name.as_str())),
-                        supporting: Shown::plain(s.spend_backup_use_this_one),
-                        trailing: None,
-                        offered: Offered::Yes(FlowPress::Own(Press::UsePsbt(f.id))),
-                        chosen: false,
-                        whole: false,
-                        chevron: true,
+                    .map(|f| {
+                        let name = Shown::made(Text::of(f.name.as_str()));
+                        if signing(f) {
+                            return RowModel::info(
+                                name,
+                                Shown::plain(s.spend_backup_signing_this_one),
+                            );
+                        }
+                        RowModel {
+                            headline: name,
+                            supporting: Shown::plain(s.spend_backup_use_this_one),
+                            trailing: None,
+                            offered: Offered::Yes(FlowPress::Own(Press::UsePsbt(f.id))),
+                            chosen: false,
+                            whole: false,
+                            chevron: true,
+                        }
                     })
                     .collect(),
                 empty: nothing_in_yet(s),

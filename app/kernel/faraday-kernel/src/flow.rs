@@ -207,6 +207,9 @@ pub enum FlowMsg<S, M> {
     ChoicesOpen,
     /// Shut the sheet of Your choices.
     ChoicesClose,
+    /// Scroll the open step's card one view down: what the small panel's foot sends in place of
+    /// Continue while the end of a card that is read to its end is out of view.
+    ReadOn(faraday_port::values::Anchor),
     /// One of the flow's own messages.
     Own(M),
 }
@@ -265,6 +268,7 @@ impl<S: Public, M: Message> Message for FlowMsg<S, M> {
             FlowMsg::ClearNot => "flow.ClearNot",
             FlowMsg::ChoicesOpen => "flow.ChoicesOpen",
             FlowMsg::ChoicesClose => "flow.ChoicesClose",
+            FlowMsg::ReadOn(_) => "flow.ReadOn",
             FlowMsg::Own(m) => m.kind(),
         }
     }
@@ -287,6 +291,7 @@ impl<S: Public, M: Message> Message for FlowMsg<S, M> {
             FlowMsg::ClearNot => Some(&"ClearNot"),
             FlowMsg::ChoicesOpen => Some(&"ChoicesOpen"),
             FlowMsg::ChoicesClose => Some(&"ChoicesClose"),
+            FlowMsg::ReadOn(_) => Some(&"ReadOn"),
             FlowMsg::Own(m) => m.public(),
         }
     }
@@ -604,6 +609,7 @@ impl<F: StepFlow> Feature for F {
                 Effects::none()
             }
             FlowMsg::ChoicesClose => Effects::none(),
+            FlowMsg::ReadOn(card) => Effects::none().view(crate::ViewOrder::Down(card)),
             FlowMsg::Forward => {
                 state.again = None;
                 match state.inner.forward(cx) {
@@ -772,7 +778,8 @@ impl<F: StepFlow> Feature for F {
             | FlowMsg::ClearSure
             | FlowMsg::ClearNot
             | FlowMsg::ChoicesOpen
-            | FlowMsg::ChoicesClose => Allow::ALWAYS,
+            | FlowMsg::ChoicesClose
+            | FlowMsg::ReadOn(_) => Allow::ALWAYS,
         }
     }
 
@@ -788,7 +795,8 @@ impl<F: StepFlow> Feature for F {
             | FlowMsg::ClearSure
             | FlowMsg::ClearNot
             | FlowMsg::ChoicesOpen
-            | FlowMsg::ChoicesClose => None,
+            | FlowMsg::ChoicesClose
+            | FlowMsg::ReadOn(_) => None,
             FlowMsg::Forward => {
                 // A step's own refusal is not answered here as a note: the press reaches
                 // `forward`, whose refusal fills the foot (F339) and which `onward` declares.

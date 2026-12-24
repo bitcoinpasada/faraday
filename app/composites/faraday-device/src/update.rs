@@ -606,6 +606,9 @@ fn handle(state: &mut State, msg: Msg, cx: &Ctx<'_>) -> Effects<Msg, Out> {
             // The wallet went, or the file did, between the menu's drawing and its press.
             None => Effects::none(),
         },
+        Msg::SignBrought(id) => Effects::none()
+            .then(Msg::Signing(faraday_signing_area::Msg::spend_brought(id)))
+            .out(Out::Open(Page::Signing(faraday_signing_area::Page::Spend))),
         Msg::SignFrom(id, stick) => Effects::none()
             .then(Msg::Signing(faraday_signing_area::Msg::spend_from(
                 id, stick,
@@ -1145,7 +1148,7 @@ pub(crate) fn wallets_out(out: faraday_wallets_area::Out) -> Route<Msg, Out> {
         // As Home's lead: Spend opens on the file, and Review comes before its Sign.
         W::PublicKeys => Route::Up(Out::Top(Top::RestoreGpg)),
         W::Vault(file, name, ask) => Route::Up(Out::Top(Top::VaultFile(file, name, ask))),
-        W::SignPsbt(id) => Route::To(Msg::Offered(faraday_files_area::Offer::Sign(id))),
+        W::SignPsbt(id) => Route::To(Msg::SignBrought(id)),
         W::Scan(scan) => Route::To(Msg::AreaAsked(Area::Wallets, Ask::Scan(scan))),
         W::Reveal(gate) => Route::To(Msg::AreaAsked(Area::Wallets, Ask::Reveal(gate))),
         // The key Home's Scan read is in the session: Home, its row marked.

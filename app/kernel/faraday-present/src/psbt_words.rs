@@ -2,6 +2,7 @@
 //! reads one (A45): the `faraday-psbt` crate's `Error` and `Reason` are kinds, a signature it did
 //! not check is a fact (`Unchecked`), and their words are here, from the strings file.
 
+use faraday_organisms::{grouped, short};
 use faraday_psbt::Error as PsbtError;
 use faraday_psbt::Reason as R;
 use faraday_psbt::musig::Error as M;
@@ -102,5 +103,66 @@ pub fn psbt_unchecked_words(u: Unchecked, st: &Strings) -> &'static str {
         Unchecked::NoPrevout => st.nonce_unchecked_no_prevout,
         Unchecked::UnsupportedScript => st.nonce_unchecked_script,
         Unchecked::UnknownKey => st.nonce_unchecked_no_key,
+    }
+}
+
+/// Where an output pays, as a fact: every list of outputs holds this and says it by [`PaidTo::whole`]
+/// or [`PaidTo::short`], so an output whose script has no address form is never listed without a
+/// destination (`main`'s `name_scripts`).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum PaidTo {
+    /// The address on the inspection's network.
+    Address(String),
+    /// The script, in hex, of an output with no address form.
+    Script(String),
+}
+
+impl PaidTo {
+    /// Costs a pass over the script where it has no address form.
+    #[must_use]
+    pub fn of(o: &faraday_psbt::OutputInfo) -> PaidTo {
+        if o.address.is_empty() {
+            let hex = faraday_crypto::hex::encode_string(o.script_pubkey.as_bytes());
+            PaidTo::Script(hex.as_str().to_owned())
+        } else {
+            PaidTo::Address(o.address.clone())
+        }
+    }
+
+    /// The address, where the script has one.
+    #[must_use]
+    pub fn address(&self) -> Option<&str> {
+        match self {
+            PaidTo::Address(a) => Some(a),
+            PaidTo::Script(_) => None,
+        }
+    }
+
+    /// The whole address, or the whole script named as one, in groups of four.
+    #[must_use]
+    pub fn whole(&self, st: &Strings) -> Text {
+        self.said(st, grouped)
+    }
+
+    /// The same without the groups, for a list whose other addresses have none.
+    #[must_use]
+    pub fn ungrouped(&self, st: &Strings) -> Text {
+        self.said(st, Text::of)
+    }
+
+    /// The same cut short, for a line that only recalls it.
+    #[must_use]
+    pub fn short(&self, st: &Strings) -> Text {
+        self.said(st, short)
+    }
+
+    fn said(&self, st: &Strings, cut: fn(&str) -> Text) -> Text {
+        match self {
+            PaidTo::Address(a) => cut(a),
+            PaidTo::Script(hex) => {
+                let named = Text::fill(st.psbt_nonstandard_script, &[cut(hex).as_str()]);
+                Text::of(named.as_str().trim_end())
+            }
+        }
     }
 }

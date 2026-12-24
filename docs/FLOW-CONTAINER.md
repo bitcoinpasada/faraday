@@ -96,6 +96,12 @@ A flow gives, through `StepFlow` and `ShowFlow`, what only it knows:
   act is a hold (DESIGN §2 principle 7), the container draws the hold control in the Continue's
   place, worded by `onward_label`, on the card's end and in the small panel's pin bar. It moves on
   only when the hold completes; a tap or a key sends nothing, and Tab passes over it.
+- **A step read to its end** (`ShowFlow::read_to_end`, `FlowModel::with_read_to_end`): Spend's
+  Review. On the small panel, while the card's end is out of view, the pin bar holds **Scroll to
+  the end** in the place of Continue or the hold; a press scrolls the card a view down
+  (`ViewOrder::Down`), and the forward action stands there while the end is in view. It is read from
+  where the card is drawn, so a card that grows, or is scrolled back up, holds it back again. The wide
+  layout draws the forward action at the card's end.
 - **A second act beside Continue** (`ShowFlow::onward_beside`): a step may name one text button
   that stands in Continue's row, before it, in the card's end and in the small panel's pin bar
   alike, its press the flow's own (Back up's **Keep the words only** after three scans without a

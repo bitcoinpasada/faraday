@@ -868,11 +868,12 @@ mark, a step opened starts at its top, the codex32 worksheet keeps the work in v
 pub enum ViewOrder {
     Reveal(Anchor),   // bring the anchor's place into view, gliding unless Reduce motion
     Top(Anchor),      // the region named starts at its top
+    Down(Anchor),     // the region named scrolls one view down, gliding unless Reduce motion
     Focus(Anchor),    // the focus ring moves to the anchor's field or control (§12.6.7)
 }
 ```
 
-`Reveal` and `Top` are carried out by the runtime after the frame that draws their anchor (05 §2.5, step 5): `Top` puts the region named at its top at once; `Reveal` glides the region the anchor's place is in until the place is at the view's top (at once under Reduce motion). The guide's sheet sends both on opening, so it opens at its section whatever part of it the last opening was read to.
+`Reveal`, `Top` and `Down` are carried out by the runtime after the frame that draws their anchor (05 §2.5, step 5): `Top` puts the region named at its top at once; `Reveal` glides the region the anchor's place is in until the place is at the view's top (at once under Reduce motion); `Down` glides the region a view on, less a strip that stays in view. The guide's sheet sends both on opening, so it opens at its section whatever part of it the last opening was read to.
 
 `Focus` is carried out as the other orders are: kept until a frame draws its anchor (V18), then
 the runtime moves the focus there: to the first Tab-reachable control drawn inside the anchor's

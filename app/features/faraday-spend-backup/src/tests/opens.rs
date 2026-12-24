@@ -27,6 +27,8 @@ pub(super) struct Desk {
     pub(super) held: Held,
     files: Vec<Vec<u8>>,
     minted: u32,
+    /// What the notes posted say, in order.
+    noted: Vec<String>,
 }
 
 impl Desk {
@@ -38,6 +40,7 @@ impl Desk {
             held,
             files: Vec::new(),
             minted: 10,
+            noted: Vec::new(),
         }
     }
 
@@ -181,6 +184,13 @@ impl Desk {
         let mut left = VecDeque::from([first]);
         while let Some(fx) = left.pop_front() {
             outs.extend(fx.outs);
+            for n in &fx.notes {
+                self.noted
+                    .push(faraday_app_test::with_show(|show| match n.words(show) {
+                        faraday_kernel::Line::Fixed(t) => t.to_owned(),
+                        faraday_kernel::Line::Filled(t) => t.as_str().to_owned(),
+                    }));
+            }
             let mut next: Vec<Msg> = fx.thens;
             for change in fx.changes {
                 let (request, reply) = faraday_app_test::changed(change);
@@ -482,6 +492,34 @@ fn split_sheets_open_the_wallet_once_they_are_whole() {
         assert_eq!(desk.held.wallets[0].name.as_str(), "Ours");
         assert_eq!(flow.inner().at(), Step::Check);
     }
+}
+
+/// Invariant: What a file came to is said where the list does not tell it: a split sheet says how many of the wallet's keys are in hand while it is not whole, a description read with a described wallet open says one is open already, and a public key says it cannot sign.
+/// Regression: Each was only listed, so a person took the second description as used, or a public key as one that signs.
+/// Owner: app
+/// Slow (over 0.1 s): each seed loaded and each wallet made derives keys.
+#[test]
+fn what_a_file_came_to_is_said() {
+    let mut desk = Desk::new();
+    let mut flow = desk.holding();
+    let _ = desk.scanned(&mut flow, &sheet_of(&[0, 1], "Ours"));
+    let part = faraday_strings::fill(EN.spend_backup_part_read_progress, &["1", "2", "3"]);
+    assert_eq!(desk.noted, [part]);
+
+    let mut desk = Desk::new();
+    let mut flow = desk.holding();
+    let _ = desk.scanned(&mut flow, &savings());
+    desk.hold(&mut flow);
+    assert!(desk.noted.is_empty(), "the wallet opened: {:?}", desk.noted);
+    let _ = desk.scanned(&mut flow, &savings());
+    let key = desk.file("key.txt", FileKind::Key, b"a public key");
+    let _ = desk.send(&mut flow, Own::Filed(Some(key)));
+    let said = [
+        EN.spend_backup_wallet_description_read,
+        EN.spend_backup_a_public_key,
+    ];
+    assert_eq!(desk.noted, said);
+    assert_eq!(desk.held.wallets.len(), 1);
 }
 
 /// Invariant: Sheets of two wallets open nothing; with the one of another wallet removed from Files, the rest are read again and can be rebuilt.

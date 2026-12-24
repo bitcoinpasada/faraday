@@ -506,7 +506,7 @@ fn the_review_shows_amount_fee_and_destination_and_the_hold_signs() {
     assert_eq!(review.from, (1, 100_000));
     assert_eq!(review.outputs.len(), 1);
     assert_eq!(review.outputs[0].amount.as_str(), "0.00099000");
-    assert_eq!(review.outputs[0].address.as_str(), to);
+    assert_eq!(review.outputs[0].to.address(), Some(to.as_str()));
     assert!(review.outputs[0].wallet.is_none());
     assert_eq!(review.fee.as_ref().map(Text::as_str), Some("0.00001000"));
     let files = outbox(press(&mut state, &view, Press::SweepHold));
@@ -521,6 +521,37 @@ fn the_review_shows_amount_fee_and_destination_and_the_hold_signs() {
     assert!(!tx.input[0].witness.is_empty());
     assert_eq!(tx.output, psbt.inner().unsigned_tx.output);
     assert_eq!(tx.output[0].value.to_sat(), 99_000);
+}
+
+/// Invariant: The sweep's review names an output with no address form by its script, over its amount.
+/// Regression: The output's row has an amount and an empty label, so the hold signs money away with no destination shown.
+/// Owner: app
+#[test]
+fn the_review_names_an_output_with_no_address_by_its_script() {
+    let view = ready();
+    let bytes = psbt_of_key_1(&view, &account_to_address());
+    let mut psbt = faraday_psbt::Psbt::parse_bytes(test_compute(), &bytes).expect("a PSBT");
+    let script = vec![0x6a, 0x04, 0x6e, 0x6f, 0x74, 0x65];
+    psbt.inner_mut().unsigned_tx.output[0].script_pubkey = bitcoin::ScriptBuf::from_bytes(script);
+    let state = reviewing(&view, psbt.to_bytes());
+    let cx = view.ctx();
+    let facts: Vec<(String, String)> = faraday_app_test::with_show(|show| {
+        let model = <Seeds as Present>::present(&state, &cx.view, show);
+        let sheet = model.sheet.expect("the sheet is drawn").sheet;
+        let fact = |b| match b {
+            faraday_organisms::content::Block::Fact { label, value, .. } => {
+                Some((label.as_str().to_owned(), value.as_str().to_owned()))
+            }
+            _ => None,
+        };
+        sheet.body.0.into_iter().filter_map(fact).collect()
+    });
+    let named = Text::fill(
+        faraday_strings::EN.psbt_nonstandard_script,
+        &["6a046e6f7465"],
+    );
+    let row = (named.as_str().to_owned(), "0.00099000".to_owned());
+    assert!(facts.contains(&row), "{facts:?}");
 }
 
 /// Invariant: The review names the loaded wallet an output pays, with the address's place in it.
