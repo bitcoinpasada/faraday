@@ -67,12 +67,14 @@ fn unlock_press(p: &Press) -> bool {
     )
 }
 
-fn unlock_is(is: impl Fn(&faraday_vault_unlock::Press) -> bool) -> impl Fn(&Press) -> bool {
+pub(super) fn unlock_is(
+    is: impl Fn(&faraday_vault_unlock::Press) -> bool,
+) -> impl Fn(&Press) -> bool {
     move |p| matches!(p, Press::Vaults(faraday_vaults::Press::Unlock(u)) if is(u))
 }
 
 /// The vault files the list offers to open, as drawn.
-fn listed(run: &Run) -> Vec<Press> {
+pub(super) fn listed(run: &Run) -> Vec<Press> {
     assert_eq!(run.page(), anchor(0), "the vault list is up");
     run.runtime
         .hits()
@@ -90,7 +92,7 @@ fn listed(run: &Run) -> Vec<Press> {
 }
 
 /// `copy` opened from the list and Unlock pressed with `passphrase`.
-fn try_copy(run: &mut Run, copy: &Press, passphrase: &str) {
+pub(super) fn try_copy(run: &mut Run, copy: &Press, passphrase: &str) {
     run.touch(copy);
     assert_eq!(run.page(), anchor(1));
     run.typed(passphrase);
@@ -101,7 +103,7 @@ fn try_copy(run: &mut Run, copy: &Press, passphrase: &str) {
 /// The stick's copy opened, its passphrase changed (a seal one count higher, which the session
 /// now has seen), and Back from that copy's Unlock to the list: the stick's copy, the file given,
 /// is now older than the one sealed beside it.
-fn sealed_once_more() -> (Run, FileId) {
+pub(super) fn sealed_once_more() -> (Run, FileId) {
     let mut run = with_a_stick_copy();
     let copies = listed(&run);
     assert_eq!(copies.len(), 1);
@@ -131,7 +133,7 @@ fn sealed_once_more() -> (Run, FileId) {
     (run, source)
 }
 
-fn asks(run: &Run) -> bool {
+pub(super) fn asks(run: &Run) -> bool {
     run.draws_where(unlock_is(|u| *u == faraday_vault_unlock::Press::OlderOpen))
 }
 

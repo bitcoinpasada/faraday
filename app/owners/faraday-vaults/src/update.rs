@@ -1593,12 +1593,9 @@ fn kept(
                 cx,
             )
             .and(crate::seals::tell(state, cx));
-            // A backup flow's unlock ends on the flow's card, where the question is not drawn:
-            // the copy stays locked, as Keep locked leaves it, and the flow is told. The import's
-            // is asked over the page it is on, and the import waits for the answer.
-            if crate::flow_unlock::asks(state, from) {
-                fx.and(older_at_lock(state, cx))
-            } else if let Some(ticket) = import_asks(state, from) {
+            // The import's and a backup flow's unlock are asked over the page they are on, and
+            // each waits for the answer; the import is told that it does.
+            if let Some(ticket) = import_asks(state, from) {
                 fx.out(Out::UnlockAnswered(
                     ticket,
                     faraday_kernel::feature::UnlockAnswer::Asks,
@@ -1660,27 +1657,37 @@ fn tile_opens(state: &mut State, tool: faraday_kernel::Tool, cx: &Ctx<'_>) -> Ef
 /// **Open this copy?** answered: **Open** makes the held copy an open vault as any unlock does;
 /// **Keep locked** closes it unread, with its key, and puts back what was remembered of it.
 fn older_answered(state: &mut State, open: bool, cx: &Ctx<'_>) -> Effects<Msg, Out> {
+    if !open {
+        return closed_unread(state, faraday_kernel::feature::UnlockAnswer::KeptLocked);
+    }
     let Some(held) = state.open.held.take() else {
         return Effects::none();
     };
     let crate::state::HeldCopy {
-        vault,
-        prior,
-        key_file,
+        vault, key_file, ..
     } = held;
     let from = vault.source;
-    if open {
-        state.open.each.push(vault);
-        let fx = opened_vault(state, from, key_file, cx);
-        // Its head goes on saying what was asked.
-        return fx.and(crate::seals::tell(state, cx));
-    }
+    state.open.each.push(vault);
+    let fx = opened_vault(state, from, key_file, cx);
+    // Its head goes on saying what was asked.
+    fx.and(crate::seals::tell(state, cx))
+}
+
+/// The copy held at **Open this copy?** is closed unread, with its key, and what was remembered of
+/// it is put back. A backup flow that asked for the file is told `why`, the import that it ended.
+fn closed_unread(
+    state: &mut State,
+    why: faraday_kernel::feature::UnlockAnswer,
+) -> Effects<Msg, Out> {
+    let Some(held) = state.open.held.take() else {
+        return Effects::none();
+    };
+    let crate::state::HeldCopy { vault, prior, .. } = held;
+    let from = vault.source;
     state.open.unwarn(vault.id);
     state.open.store.close(vault.id);
     state.summaries.put_back(&vault.vault_id, prior);
-    // A backup flow that asked for this file is told the vault stays locked.
-    let fx =
-        crate::flow_unlock::not_opened(state, from, faraday_kernel::feature::UnlockAnswer::Ended);
+    let fx = crate::flow_unlock::not_opened(state, from, why);
     match state.import_ask.filter(|_| state.import_live.live()) {
         Some((ticket, asked)) if asked == from => {
             state.import_ask = None;
@@ -1694,12 +1701,13 @@ fn older_answered(state: &mut State, open: bool, cx: &Ctx<'_>) -> Effects<Msg, O
     }
 }
 
-/// A lock with a copy held at **Open this copy?**: the copy is closed unread, as Keep locked.
+/// A lock with a copy held at **Open this copy?**: the copy is closed unread, as Keep locked, but
+/// the person has not answered, so a backup flow goes on with the file it tries.
 fn older_at_lock(state: &mut State, cx: &Ctx<'_>) -> Effects<Msg, Out> {
     if state.open.held.is_none() {
         return Effects::none();
     }
-    let fx = older_answered(state, false, cx);
+    let fx = closed_unread(state, faraday_kernel::feature::UnlockAnswer::Ended);
     fx.and(Vaults::update(
         state,
         Msg::Unlock(faraday_vault_unlock::Msg::OlderEnded),

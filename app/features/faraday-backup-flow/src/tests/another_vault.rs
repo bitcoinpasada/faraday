@@ -64,6 +64,33 @@ fn a_wrong_file_for_a_vault_not_known_yet_offers_the_ways_on() {
     assert!(f.without_passphrase(0), "offered again");
 }
 
+/// Invariant: Keep locked, answered to Open this copy? for the file tried, closes the passphrase field and opens nothing: a vault the plan knows goes back to its own copy, and one it does not know yet keeps the file; neither row says the file is another vault.
+/// Regression: the row still held the older copy as the file tried, with its field open, so the plan's own copy could not be opened.
+/// Owner: app
+#[test]
+fn an_older_copy_kept_locked_is_given_up() {
+    let view = TestView::device();
+    for salt in [Some([1; 32]), None] {
+        let mut f = trying();
+        f.plan.vaults[0].salt = salt;
+        f.plan.vaults[0].file = salt.map(|_| Text::of("own.kdbx"));
+        f.open_vault(0);
+        f.live.unlocking = Some(0);
+        f.unlocked(0, Err(UnlockAnswer::KeptLocked), &view.ctx().view);
+        assert!(f.live.unlocking.is_none() && f.live.opening.is_none());
+        assert!(f.live.pass.is_none() && f.live.not_it.is_none());
+        assert!(!f.vault_open(0));
+        assert_eq!(f.plan.vaults[0].salt, salt);
+        let left = f.vault_file(0).map(Text::as_str);
+        let own = if salt.is_some() {
+            "own.kdbx"
+        } else {
+            "other.kdbx"
+        };
+        assert_eq!(left, Some(own));
+    }
+}
+
 /// A stick named at Bring in the sticks.
 pub(super) fn bound(label: &str) -> Bound {
     Bound {

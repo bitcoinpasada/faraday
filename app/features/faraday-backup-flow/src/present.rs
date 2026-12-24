@@ -703,7 +703,8 @@ impl BackupFlow {
                 UnlockAnswer::Opened
                 | UnlockAnswer::Asks
                 | UnlockAnswer::Ended
-                | UnlockAnswer::Another => None,
+                | UnlockAnswer::Another
+                | UnlockAnswer::KeptLocked => None,
             },
             (_, Some((w, file))) if *w == v => Some(Text::fill(
                 s.backup_flow_not_this_vault,
