@@ -41,11 +41,11 @@ pub(crate) struct Wallets {
 }
 
 /// The wallets checked, by the hash of the whole descriptor, in hex: never the descriptor, whose
-/// keys a lock lets go. Not carried where the mode changes, as `main` kept nothing there.
+/// keys a lock lets go. A change of mode the person chose drops it, as on `main`.
 #[derive(Public, CarryValue)]
 struct Checked(Vec<Text>);
 
-pub(crate) const CHECKED: CarryName = CarryName::new("session.checked-wallets", false, false);
+pub(crate) const CHECKED: CarryName = CarryName::new("session.checked-wallets", false);
 
 /// What an `add` did to the wallets held.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]

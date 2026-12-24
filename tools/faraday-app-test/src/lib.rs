@@ -32,6 +32,8 @@ struct TestSession {
     answers: usize,
     waiting: Vec<session::WaitingItem>,
     inbox: Vec<session::FileView>,
+    /// The files of the Inbox read from a stick, by handle.
+    from_stick: Vec<faraday_kernel::FileId>,
     /// What files of the Inbox are to Check a timestamp, by handle.
     timestamps: Vec<(faraday_kernel::FileId, session::TimestampFile)>,
     outbox: Vec<session::FileView>,
@@ -52,6 +54,7 @@ struct TestVaults {
     blocks: Vec<vaults::LockBlock>,
     answers: usize,
     kept: Vec<vaults::KeptIn>,
+    kept_on_stick: Vec<vaults::KeptIn>,
     unsealed: Vec<faraday_port::Text>,
     names: Vec<faraday_port::Text>,
     sources: Vec<faraday_kernel::FileId>,
@@ -85,6 +88,10 @@ impl vaults::Read for TestVaults {
 
     fn kept_in(&self) -> &[vaults::KeptIn] {
         &self.kept
+    }
+
+    fn kept_on_stick(&self) -> &[vaults::KeptIn] {
+        &self.kept_on_stick
     }
 
     fn unsealed(&self) -> &[faraday_port::Text] {
@@ -126,6 +133,10 @@ fn published_id(n: usize) -> faraday_kernel::KeyId {
 }
 
 impl session::Read for TestSession {
+    fn read_from_stick(&self, id: faraday_kernel::FileId) -> bool {
+        self.from_stick.contains(&id)
+    }
+
     fn keys(&self) -> &Keys {
         &self.keys
     }
@@ -287,6 +298,10 @@ pub struct TestView {
     /// What an open vault holds of the session: the vault's name, the loaded wallets (by place)
     /// and the keys (by place) it holds a record of.
     vault_holds: Vec<(String, Vec<u32>, Vec<usize>)>,
+    /// What an open vault's file on a stick holds, as `vault_holds` says it.
+    stick_holds: Vec<(String, Vec<u32>, Vec<usize>)>,
+    /// The Inbox's files read from a stick, by name.
+    stick_files: Vec<String>,
     /// The loaded wallets that came from a vault, by place: the vault's name.
     from_vault: Vec<(usize, String)>,
 }
@@ -349,6 +364,7 @@ impl TestView {
                 answers: 0,
                 waiting: Vec::new(),
                 inbox: Vec::new(),
+                from_stick: Vec::new(),
                 timestamps: Vec::new(),
                 outbox: Vec::new(),
                 wallets: Vec::new(),
@@ -403,6 +419,8 @@ impl TestView {
             vault_key_files: Vec::new(),
             vault_nonces: vaults::Nonces::default(),
             vault_holds: Vec::new(),
+            stick_holds: Vec::new(),
+            stick_files: Vec::new(),
             from_vault: Vec::new(),
         }
     }
@@ -569,6 +587,13 @@ impl TestView {
                 Some((faraday_kernel::FileId::minted(n), *told))
             })
             .collect();
+        let from_stick = self
+            .inbox
+            .iter()
+            .zip(100..)
+            .filter(|((name, _), _)| self.stick_files.contains(name))
+            .map(|(_, n)| faraday_kernel::FileId::minted(n))
+            .collect();
         let inbox = self
             .inbox
             .iter()
@@ -622,6 +647,7 @@ impl TestView {
             answers: self.answers,
             waiting,
             inbox,
+            from_stick,
             timestamps,
             outbox,
             wallets,
@@ -635,10 +661,8 @@ impl TestView {
     /// The vaults' reads from what the builders said: the seals' blocks and answers, and what the
     /// vaults hold of the session's wallets and keys.
     fn rebuild_vaults(&mut self) {
-        let kept = self
-            .vault_holds
-            .iter()
-            .flat_map(|(vault, wallets, keys)| {
+        let holding = |holds: &[(String, Vec<u32>, Vec<usize>)]| -> Vec<vaults::KeptIn> {
+            let each = holds.iter().flat_map(|(vault, wallets, keys)| {
                 let wallets = wallets.iter().map(|n| vaults::KeptIn {
                     of: vaults::KeptOf::Wallet(faraday_kernel::WalletId::minted(*n)),
                     vault: faraday_port::Text::of(vault),
@@ -650,13 +674,17 @@ impl TestView {
                     })
                 });
                 wallets.chain(keys).collect::<Vec<_>>()
-            })
-            .collect();
+            });
+            each.collect()
+        };
+        let kept = holding(&self.vault_holds);
+        let kept_on_stick = holding(&self.stick_holds);
         self.vaults = Box::new(TestVaults {
             open: shared::Empty::new(),
             blocks: self.vault_blocks.clone(),
             answers: self.vault_answers,
             kept,
+            kept_on_stick,
             unsealed: self.vault_unsealed.clone(),
             names: self.vault_names.clone(),
             sources: self.vault_sources.clone(),
@@ -792,6 +820,33 @@ impl TestView {
         self.vault_holds
             .push((vault.to_owned(), wallets.to_vec(), keys.to_vec()));
         self.rebuild_vaults();
+        self
+    }
+
+    /// The file of the open vault `vault`, as a stick holds it, has those wallets and keys
+    /// (`vaults::Read::kept_on_stick`), named as `with_vault_holding` names them.
+    #[must_use]
+    pub fn with_stick_holding(mut self, vault: &str, wallets: &[u32], keys: &[usize]) -> Self {
+        self.stick_holds
+            .push((vault.to_owned(), wallets.to_vec(), keys.to_vec()));
+        self.rebuild_vaults();
+        self
+    }
+
+    /// The Inbox's file `name` (`with_inbox_file`) was read from a stick.
+    #[must_use]
+    pub fn with_file_from_stick(mut self, name: &str) -> Self {
+        self.stick_files.push(name.to_owned());
+        self.rebuild_session();
+        self
+    }
+
+    /// The settings differ from what the boot stick holds, and the person set the time `offset`
+    /// seconds from the computer's clock.
+    #[must_use]
+    pub fn with_unwritten_settings(mut self, offset: i64) -> Self {
+        self.settings.differs_from_stick = true;
+        self.settings.offset_secs = offset;
         self
     }
 

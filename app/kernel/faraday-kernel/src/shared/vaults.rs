@@ -193,6 +193,14 @@ pub trait Read {
     fn kept_in(&self) -> &[KeptIn] {
         &[]
     }
+    /// Which open vault's file, as it is on a stick, holds each session wallet and key: a vault
+    /// whose bytes are known to be on one, and only what those bytes hold, never what was put in
+    /// since. What a change of mode does not take away; one key may be here under another vault than
+    /// in `kept_in`. Read with `kept_in`. Empty outside the vault owner: nothing is then said to
+    /// stay.
+    fn kept_on_stick(&self) -> &[KeptIn] {
+        &[]
+    }
     /// Whether session key `key` carries Save now: exactly one vault is open and can be written,
     /// the key is one a vault keeps and its words are not in it already (`main`'s `key_save`), read
     /// when a vault or the session changed. False outside the vault owner.

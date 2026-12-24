@@ -136,11 +136,55 @@ impl OpenVaults {
         r: (usize, RecordView<'_>),
         k: usize,
     ) -> bool {
-        self.key_record_holds(c, keys, id, r, k, false)
-            && match r.1.raw().text(field::KEY_PASSPHRASE) {
-                Some(p) => keys.passphrase_matches(k, p),
-                None => keys.info(k).is_some_and(|key| !key.has_passphrase),
-            }
+        self.key_record_holds(c, keys, id, r, k, false) && Self::passphrase_is(r.1, keys, k)
+    }
+
+    /// Costs a parse of the words and a hash of each key record the file
+    /// has, for a vault edited since it was opened; what `key_record_is`
+    /// costs for any other. The session keys, by place, the file open vault
+    /// `id` was opened from holds, as `key_record_is` says it of a record: a
+    /// key put in since is not in it, and one taken out or changed since is
+    /// there as it was.
+    pub fn file_keys(&self, c: &Compute, keys: &Keys, id: VaultId) -> Vec<usize> {
+        let all = 0..keys.all().count();
+        if self.version(id) == 0 {
+            let records = self.records(id);
+            return all
+                .filter(|&k| {
+                    records
+                        .of(kind::KEY)
+                        .any(|r| self.key_record_is(c, keys, id, r, k))
+                })
+                .collect();
+        }
+        // The facts kept by place are of the records as they are now: these are read anew.
+        let read: Vec<_> = self
+            .file_records(id, kind::KEY)
+            .map(|r| {
+                let seed = key_record_id(r).map(Zeroizing::new);
+                (r, self.record_words_id(c, r), seed)
+            })
+            .collect();
+        all.filter(|&k| {
+            let words = keys.words_id(c, k);
+            let seed = keys.seed_record_id_kept(k);
+            read.iter().any(|(r, w, s)| {
+                let same = |a: Option<&[u8; 32]>, b: &Option<WordsId>| {
+                    a.zip(b.as_deref()).is_some_and(|(a, b)| a == b)
+                };
+                (same(words, w) || same(seed, s)) && Self::passphrase_is(*r, keys, k)
+            })
+        })
+        .collect()
+    }
+
+    /// Whether session key `k` has the passphrase key record `r` stores, or
+    /// none where the record stores none.
+    fn passphrase_is(r: RecordView<'_>, keys: &Keys, k: usize) -> bool {
+        match r.raw().text(field::KEY_PASSPHRASE) {
+            Some(p) => keys.passphrase_matches(k, p),
+            None => keys.info(k).is_some_and(|key| !key.has_passphrase),
+        }
     }
 
     /// Whether key record `r` stores a passphrase as session key `k` has

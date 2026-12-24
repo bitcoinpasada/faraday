@@ -35,7 +35,7 @@ use crate::{AppPress, Press};
 
 /// A flow of `vaults` vaults as a lock kept it at its Vaults card: a GPG key's, Secure Boot keys'.
 type KeptFlow = fn(usize) -> (Text, Bytes);
-const KINDS: [KeptFlow; 2] = [kept_gpg_at_vaults, kept_secure_boot_in];
+pub(super) const KINDS: [KeptFlow; 2] = [kept_gpg_at_vaults, kept_secure_boot_in];
 
 thread_local! {
     /// While set, a finished job's answer waits: the test acts as a person does while the keys
@@ -70,7 +70,7 @@ fn named(run: &mut Run) {
 }
 
 /// The flow `kept` of `vaults` vaults at its Make card, ready to make the key.
-fn ready(kept: KeptFlow, vaults: usize) -> Run {
+pub(super) fn ready(kept: KeptFlow, vaults: usize) -> Run {
     let mut run = at_the_vaults_card(kept(vaults));
     at_make(&mut run, vaults);
     run

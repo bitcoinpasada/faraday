@@ -11,7 +11,7 @@ use crate::{Came, Open, Out, Page, Route, SpendBackup};
 
 /// The tab as a lock found it: kept in the mode it was in, as `main` kept nothing over a change of
 /// mode.
-pub const KEPT: CarryName = CarryName::new("spend_backup.kept", false, false);
+pub const KEPT: CarryName = CarryName::new("spend_backup.kept", false);
 
 /// What a lock keeps of the tab: public values only.
 #[derive(Public, CarryValue, PartialEq, Eq)]

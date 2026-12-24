@@ -6,8 +6,8 @@
 use faraday_kernel::{CarryName, CarryValue, Public};
 use faraday_port::storage::StickId;
 
-/// The sticks visited, kept across a lock (any mode).
-pub const SEEN: CarryName = CarryName::new("device.sticks-seen", false, true);
+/// The sticks visited, kept across a lock.
+pub const SEEN: CarryName = CarryName::new("device.sticks-seen", false);
 
 /// The most sticks carried.
 const MOST: usize = 64;

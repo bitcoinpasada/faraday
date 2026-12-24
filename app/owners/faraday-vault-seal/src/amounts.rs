@@ -15,9 +15,9 @@ use faraday_vault::records::{field, kind};
 
 use crate::nonces::make_room;
 
-/// What waits for a seal, carried across a lock as `main`'s memory was (05 §7.4); `any_mode`, as the
-/// amounts are public and a mode move must not let a coordinator get a second signature.
-pub const WAITING: CarryName = CarryName::new("vault-seal.signed-amounts", false, true);
+/// What waits for a seal, carried across a lock as `main`'s memory was (05 §7.4). A change of
+/// mode the person chose drops it, as on `main`; an empty session's move carries it.
+pub const WAITING: CarryName = CarryName::new("vault-seal.signed-amounts", false);
 
 /// The transactions that wait for a seal at a lock, oldest first. Not secret.
 #[derive(Public, CarryValue, Default, PartialEq, Eq)]

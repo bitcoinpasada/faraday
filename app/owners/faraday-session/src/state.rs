@@ -236,6 +236,10 @@ impl session::Read for State {
         self.files.outbox()
     }
 
+    fn read_from_stick(&self, id: faraday_kernel::FileId) -> bool {
+        self.files.read_from_stick(id)
+    }
+
     fn file_len(&self, id: faraday_kernel::FileId) -> Option<usize> {
         self.files.len_of(id)
     }

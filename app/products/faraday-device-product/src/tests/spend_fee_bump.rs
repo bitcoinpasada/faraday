@@ -70,8 +70,8 @@ fn on_testnet(words: &str, inbox: &[(&str, &[u8])], outbox: &[(&str, &[u8])], ki
     key_typed_on(testnet(inbox, outbox, kit), words)
 }
 
-/// [`on_testnet`] with no key: Settings' Testnet asks the Lock sheet, its Lock keeps the carry
-/// and the mode, and the next process starts from them.
+/// [`on_testnet`] with no key: Settings' Testnet asks the Lock sheet, its Lock keeps the mode
+/// alone, and the next process starts in it with the files brought in again.
 fn testnet(inbox: &[(&str, &[u8])], outbox: &[(&str, &[u8])], kit: &Path) -> Run {
     use faraday_port::storage::Carry;
     let mut run = started(
@@ -91,23 +91,7 @@ fn testnet(inbox: &[(&str, &[u8])], outbox: &[(&str, &[u8])], kit: &Path) -> Run
     run.touch(&Press::App(AppPress::Device(faraday_device::Press::Power(
         faraday_power::Press::Lock,
     ))));
-    let kept = run.fixtures.kept().expect("the lock kept the carry");
-    let again = |list: &faraday_port::storage::Files| -> faraday_port::storage::Files {
-        list.iter()
-            .map(|(name, bytes)| {
-                (
-                    name.clone(),
-                    faraday_port::bytes::Bytes::new(bytes.expose().clone()),
-                )
-            })
-            .collect()
-    };
-    let carry = Carry {
-        inbox: again(&kept.inbox),
-        outbox: again(&kept.outbox),
-        kept: again(&kept.kept),
-    };
-    started(kit, carry)
+    started(kit, super::coins_moved::brought_again(&run))
 }
 
 /// Home's Sign on the PSBT of the Inbox: Spend opens on it.

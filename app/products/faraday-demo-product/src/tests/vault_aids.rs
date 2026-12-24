@@ -3,6 +3,8 @@
 //! page the root shows hands its aids to the strip, an owner's page as the online app's.
 
 use faraday_fixture_adapters::Scripted;
+use faraday_kernel::{Carried, CarriedFiles, FileBox};
+use faraday_port::bytes::Bytes;
 
 use super::{Run, strip};
 use crate::Press;
@@ -106,26 +108,19 @@ fn unlock_has_no_aid_in_testnet() {
     let mut run = sample_vault();
     on_unlock(&mut run);
     assert!(drawn(&run, &use_faraday), "Practice stands the aid");
-    // Testnet is the next start's, as a lock carries it.
-    run.touch(&Press::App(faraday_online::Press::Open(
-        faraday_online::Page::Settings(faraday_settings::Page::Settings),
-    )));
-    run.touch_where(&|p| {
-        matches!(
-            p,
-            Press::Settings(faraday_settings::Press::ModeAsk(
-                faraday_settings::ModeAsked::Testnet
-            ))
-        )
-    });
-    settle(&mut run);
-    // The Lock sheet asks at once, and its Lock carries the mode over the restart.
-    let lock = Press::App(faraday_online::Press::Device(faraday_device::Press::Power(
-        faraday_power::Press::Lock,
-    )));
-    run.touch(&lock);
-    settle(&mut run);
-    // The lock restarted the Demo in the mode it carried; the vault is still in the Outbox.
+    // The Demo in Testnet, the vault brought in there: a change of mode keeps no file.
+    let vault = (
+        faraday_text::Text::of("test.kdbx"),
+        Bytes::new(faraday_samples::SAMPLES.inputs.vault.to_vec()),
+    );
+    let mut kept = Carried::empty();
+    kept.put(
+        faraday_settings::MODE,
+        &faraday_settings::ModeAsked::Testnet,
+    );
+    let mut files = CarriedFiles::empty();
+    files.put_file(FileBox::Outbox, vault.0, vault.1);
+    let mut run = Run::start_carrying(Some(kept.into_carry(files)));
     on_unlock(&mut run);
     assert!(no_aid_stands(&run), "Testnet stands no aid");
     run.fixtures

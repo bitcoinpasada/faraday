@@ -42,8 +42,8 @@ pub const JOBS: &[JobKind] = &[];
 /// `BOOT_NOTICE_MS`).
 pub const BOOT_LIST_MS: u64 = 10_000;
 /// The door's counts: devices kept out, presses beside a target, wrong letters, kept across a
-/// lock (any mode).
-pub const COUNTS: CarryName = CarryName::new("devices.input-counts", false, true);
+/// lock and a change of mode (the kernel's closed list names it).
+pub const COUNTS: CarryName = faraday_kernel::INPUT_COUNTS;
 /// The counts a lock carries to the next process.
 pub const CARRY: &[CarryName] = &[COUNTS];
 

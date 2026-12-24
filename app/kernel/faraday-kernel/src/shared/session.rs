@@ -53,6 +53,12 @@ pub trait Read {
     fn inbox(&self) -> &[FileView];
     /// The files in the Outbox, in the order they were put there.
     fn outbox(&self) -> &[FileView];
+    /// Whether file `id` of the Inbox was read from a stick, which then holds it too: a file a scan
+    /// or another feature made is on none. A change of mode empties Files, so what it says is safe
+    /// rests on this. `false` for a file that is not known to be, and from a reader that holds none.
+    fn read_from_stick(&self, _id: FileId) -> bool {
+        false
+    }
     /// The length of the bytes of file `id`, which the session holds and the view does not show
     /// (what Show as QR is offered by); `None` for a file that is not held. A reader that holds
     /// no files knows no length: the offer that needs it is not made.

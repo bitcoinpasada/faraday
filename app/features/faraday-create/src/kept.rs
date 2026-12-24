@@ -11,7 +11,7 @@ use crate::kind::{LEAST_KEYS, MOST_ACCOUNT, MOST_KEYS, NewKind};
 use crate::steps::Step;
 
 /// What a move carries of Make a new wallet: put only in the build that answered `Moves`.
-pub const COSIGNER: CarryName = CarryName::new("create.cosigner", false, true);
+pub const COSIGNER: CarryName = CarryName::new("create.cosigner", false);
 
 /// A multisig's draft when its cosigner's key moved the session: public values only.
 #[derive(Public, CarryValue, PartialEq, Eq)]

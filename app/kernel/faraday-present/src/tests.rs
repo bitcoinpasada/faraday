@@ -72,8 +72,8 @@ impl From<Press> for Own {
 #[derive(Public, Copy, PartialEq, Eq)]
 struct Setup(u16);
 
-const SETUP: CarryName = CarryName::new("test.setup", false, true);
-const MARK: CarryName = CarryName::new("test.mark", false, true);
+const SETUP: CarryName = CarryName::new("test.setup", false);
+const MARK: CarryName = CarryName::new("test.mark", false);
 const RUNNING: u16 = 1;
 const STOP_AT_B: u16 = 2;
 const CANCEL_ASKS: u16 = 4;

@@ -55,8 +55,8 @@ pub use handle::{
     WaitingSet, WalletId,
 };
 pub use lock::{
-    AtLock, Carried, CarriedFiles, CarryName, CarryValue, FileBox, Holds, Loss, Losses, MOVED,
-    Moved, Underway, Wiped,
+    AtLock, Carried, CarriedFiles, CarryName, CarryValue, FileBox, Holds, INPUT_COUNTS, Loss,
+    Losses, MODE_ASKED, MOVED, Moved, Underway, Wiped,
 };
 pub use message::{Message, Never, Public};
 pub use nav::{Frame, FrameSheet, Holder, Nav};

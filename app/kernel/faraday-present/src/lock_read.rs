@@ -4,10 +4,14 @@
 //! {vault}" only while an open vault still holds a copy, from the vault owner's read
 //! (`vaults::Read::kept_in`, worked out where a vault or the session changed); this module only
 //! words it.
+//!
+//! A change of mode keeps neither Files nor what a lock seals, so its sheet reads another list
+//! ([`keys_and_wallets_on_sticks`]): "in {vault}" there is a vault's file on a stick.
 
 use faraday_kernel::View;
-use faraday_kernel::session::ANSWER_POOL;
-use faraday_kernel::vaults::KeptOf;
+use faraday_kernel::medium::Words;
+use faraday_kernel::session::{ANSWER_POOL, WalletSource, WalletView};
+use faraday_kernel::vaults::{KeptIn, KeptOf};
 use faraday_strings::{Strings, fill};
 use faraday_text::Text;
 
@@ -53,11 +57,48 @@ pub fn keys_and_wallets(view: &View<'_>, s: &Strings) -> Vec<Wiped> {
     lines
 }
 
+/// The same list for a change of mode, which empties Files and drops what the open vaults are
+/// sealed into: each key and wallet by where it still is afterwards. A key is in the file of an
+/// open vault, as a stick holds it (`Read::kept_on_stick`), or copied by hand and checked; a wallet
+/// is in such a vault or in a file read from a stick. Anything else is nowhere else, a record saved
+/// into a vault since it was opened and a scanned file among it. Not sorted.
+#[must_use]
+pub fn keys_and_wallets_on_sticks(view: &View<'_>, s: &Strings) -> Vec<Wiped> {
+    let kept = view.vaults.kept_on_stick();
+    let mut lines = keys_in(kept, view, s);
+    for wallet in view.session.wallets() {
+        let read = |f: &faraday_kernel::session::FileView| view.session.read_from_stick(f.id);
+        let (state, nowhere) = match vault_of(kept, KeptOf::Wallet(wallet.id)) {
+            Some(k) => (fill(s.vaults_kept_in_vault, &[k.vault.as_str()]), false),
+            None if view
+                .session
+                .inbox()
+                .iter()
+                .any(|f| is_from(wallet, f) && read(f)) =>
+            {
+                let on = Words::of(s, view.facts.medium).on_the();
+                (String::from(on), false)
+            }
+            None => (String::from(s.vaults_nowhere_else), true),
+        };
+        lines.push(Wiped {
+            line: Text::of(&format!("{} \u{b7} {state}", wallet.name.as_str())),
+            nowhere,
+        });
+    }
+    lines
+}
+
 /// Each session key by its name and where else it is, as `keys_and_wallets` words it: the list
 /// Remove every key reads, which keeps the wallets.
 #[must_use]
 pub fn keys(view: &View<'_>, s: &Strings) -> Vec<Wiped> {
-    let kept = view.vaults.kept_in();
+    keys_in(view.vaults.kept_in(), view, s)
+}
+
+/// Each session key by its name and where else it is: in the vault `kept` says holds it, with a
+/// copy by hand checked, or nowhere else.
+fn keys_in(kept: &[KeptIn], view: &View<'_>, s: &Strings) -> Vec<Wiped> {
     let mut lines = Vec::new();
     for key in view.session.keys().all() {
         // A key with no name of its own goes by "Seed {fingerprint}".
@@ -84,24 +125,19 @@ pub fn keys(view: &View<'_>, s: &Strings) -> Vec<Wiped> {
     lines
 }
 
-fn vault_of(
-    kept: &[faraday_kernel::vaults::KeptIn],
-    of: KeptOf,
-) -> Option<&faraday_kernel::vaults::KeptIn> {
+fn vault_of(kept: &[KeptIn], of: KeptOf) -> Option<&KeptIn> {
     kept.iter().find(|k| k.of == of)
 }
 
+/// Whether a wallet was loaded from the file `f` of Files.
+fn is_from(wallet: &WalletView, f: &faraday_kernel::session::FileView) -> bool {
+    matches!(&wallet.source, WalletSource::Named(file) if f.name.as_str() == file.as_str())
+}
+
 /// Whether a wallet loaded from a file has that file in the Files held.
-fn wallet_in_files(view: &View<'_>, wallet: &faraday_kernel::session::WalletView) -> bool {
-    match &wallet.source {
-        faraday_kernel::session::WalletSource::Named(file) => view
-            .session
-            .inbox()
-            .iter()
-            .chain(view.session.outbox())
-            .any(|f| f.name.as_str() == file.as_str()),
-        _ => false,
-    }
+fn wallet_in_files(view: &View<'_>, wallet: &WalletView) -> bool {
+    let mut files = view.session.inbox().iter().chain(view.session.outbox());
+    files.any(|f| is_from(wallet, f))
 }
 
 /// Whether the session holds a key that is in no open vault, with or without a vault open, and
