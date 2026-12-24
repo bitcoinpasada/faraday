@@ -162,6 +162,7 @@ impl SpendBackup {
         let wallet = self
             .chosen(&cx.view)
             .map(|w| (w.id, w.policy.clone(), w.network));
+        self.card_psbts_follow(cx);
         self.list(cx.compute, wallet.as_ref().map(|(id, p, n)| (*id, p, *n)));
     }
 
@@ -786,6 +787,12 @@ impl StepFlow for SpendBackup {
                 | vaults::Changed::Nonces
                 | vaults::Changed::WalletSaved(..) => FlowFx::<SpendBackup>::none(),
             };
+        }
+        if let Notice::Shared(Changed::Session(
+            session::Changed::FileCame(_) | session::Changed::FileGone(_),
+        )) = n
+        {
+            self.card_psbts_follow(cx);
         }
         // A sheet that came in by a stick is read too, while What do you have? may show it.
         if let Notice::Shared(Changed::Session(

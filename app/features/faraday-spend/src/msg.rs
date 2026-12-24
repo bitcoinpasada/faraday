@@ -22,6 +22,10 @@ pub enum Own {
     /// As `File`, for a PSBT Import and sign brought in from the stick of this identity: with no
     /// stick in, Lock and write writes to that one (`main`'s `sign_from`).
     FileFrom(FileId, Text),
+    /// As `File`, for a PSBT Spend from a backup brings: it never replaces a spend under way. A
+    /// copy of the open spend's transaction is collected into it, and another is refused while
+    /// the spend is not finished (`main`'s `spend_backup_psbt_for_open_spend`).
+    Brought(FileId),
     /// The answer to a held file asked for to open as a spend.
     #[withheld]
     Taken {
@@ -31,6 +35,8 @@ pub enum Own {
         file: FileId,
         /// The stick Import and sign brought the file in from, by its identity.
         stick: Option<Text>,
+        /// Whether it was [`Own::Brought`], so a spend under way is kept.
+        brought: bool,
         /// The file's bytes, or why there are none.
         done: Result<Bytes, KeyRefusal>,
     },

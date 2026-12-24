@@ -91,6 +91,10 @@ impl Worded for Said {
             }
             Said::NotOpened(why) => Line::Fixed(why.words(show.strings())),
             Said::NoSuchFile => Line::Fixed(show.strings().decode_file_gone),
+            Said::AnotherUnderWay(name) => Line::Filled(Text::fill(
+                show.strings().spend_backup_psbt_not_this_spend,
+                &[name.as_str()],
+            )),
             Said::LoadedFrom(fp, vault) => Line::Filled(Text::fill(
                 show.strings().vaults_loaded_note,
                 &[fp_text(fp.0).as_str(), vault.as_str()],
@@ -1046,7 +1050,7 @@ impl Spend {
     }
 
     /// The inputs and outputs as a table as wide as its columns: what each is, its outpoint or
-    /// whole address in groups of four, and how much; the wallet's own outputs say they are
+    /// whole address in groups of four (a script with no address form named as one), and how much; the wallet's own outputs say they are
     /// verified; then the fee.
     fn table_rows<'s>(s: &'static Strings, t: &crate::table::Table) -> Block<'s, P> {
         use crate::table::Whose;
@@ -1085,7 +1089,7 @@ impl Spend {
                     s.step_verified
                 ))),
             };
-            rows.push(row(what, Shown::made(grouped(&o.address)), amount(o.sat)));
+            rows.push(row(what, Shown::made(o.to.whole(s)), amount(o.sat)));
         }
         rows.push(row(
             Shown::plain(s.step_fee),
@@ -1164,6 +1168,12 @@ impl ShowFlow for Spend {
         } else {
             s.signers_count_continue
         }
+    }
+
+    /// Review is read to its end: the fee, every recipient and every warning come into view before
+    /// Continue (`main`'s `step_transaction`).
+    fn read_to_end(&self, at: Step) -> bool {
+        at == Step::Transaction
     }
 
     /// Finish's button while a result waits for the stick: one press locks and writes it.
@@ -1376,7 +1386,7 @@ impl ShowFlow for Spend {
             .outputs
             .iter()
             .filter(|row| row.whose == crate::table::Whose::Others)
-            .map(|row| faraday_organisms::short(&row.address))
+            .map(|row| row.to.short(s))
             .collect();
         let change: u64 = w
             .table

@@ -53,6 +53,14 @@ where
         false
     }
 
+    /// Whether the step is read to its end before it moves on (Spend's review: the fee, every
+    /// recipient, every warning). On the small panel the container then keeps the forward action
+    /// back while the card's end is out of view: the foot reads **Scroll to the end** and scrolls
+    /// a view down. The wide layout draws the forward action at the card's end, after it all.
+    fn read_to_end(&self, _at: Self::Step) -> bool {
+        false
+    }
+
     /// A second action the step keeps at its foot beside Continue (Material 3's card and dialog
     /// actions: a text button before the filled one), with its press: Back up's **Keep the words
     /// only** after three scans of a SeedQR copy without a match. The container draws it in the
@@ -669,6 +677,8 @@ pub enum FlowPress<S, P> {
     ChoicesOpen,
     /// Shut the sheet of Your choices.
     ChoicesClose,
+    /// Scroll the card named a view down, in place of Continue.
+    ReadOn(Anchor),
     /// One of the flow's own presses.
     Own(P),
 }
@@ -687,6 +697,7 @@ impl<S, M: From<P>, P> From<FlowPress<S, P>> for FlowMsg<S, M> {
             FlowPress::ClearNot => FlowMsg::ClearNot,
             FlowPress::ChoicesOpen => FlowMsg::ChoicesOpen,
             FlowPress::ChoicesClose => FlowMsg::ChoicesClose,
+            FlowPress::ReadOn(card) => FlowMsg::ReadOn(card),
             FlowPress::Own(own) => FlowMsg::Own(own.into()),
         }
     }
@@ -1109,6 +1120,9 @@ where
     }
     if !row.is_empty() {
         model = model.with_forward(ButtonsModel::row(row));
+    }
+    if inner.read_to_end(at) {
+        model = model.with_read_to_end(Shown::plain(strings.step_scroll_to_end), FlowPress::ReadOn);
     }
     if inner.cancel() != CancelOffer::NotOffered {
         model = model.with_cancel(gate(FlowMsg::Cancel, FlowPress::Cancel));

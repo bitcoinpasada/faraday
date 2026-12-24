@@ -1207,6 +1207,79 @@ fn that_s_everything_carries_the_seed_through_the_guess() {
     ));
 }
 
+/// Invariant: Until something comes in, What do you have? says where Faraday runs (the desktop copy: that real money is spent from a computer started from the stick), and its More about this opens with how to start one and that a stick that is missing, or from an opened envelope, is not used; once a seed is in, both are gone.
+/// Regression: The page said none of it, so a person on the desktop copy went on with the money's own words on an online computer.
+/// Owner: app
+#[test]
+fn starting_from_the_stick_heads_what_do_you_have() {
+    for (tv, lead) in [
+        (TestView::device(), EN.spend_backup_lead_running_offline),
+        (TestView::demo(), EN.spend_backup_lead_desktop_copy),
+    ] {
+        let cx = tv.ctx();
+        let says = |s: &SpendBackup| -> Vec<String> {
+            with_show(|show| {
+                let blocks = ShowFlow::card(s, &cx.view, show).0;
+                let said = |b| match b {
+                    Block::Heading(h) => Some(h.as_str().to_owned()),
+                    _ => None,
+                };
+                blocks.into_iter().filter_map(said).collect()
+            })
+        };
+        // A line of the strings file up to its first medium.
+        let has = |lines: &[String], line: &str| {
+            let start = line.split("{}").next().unwrap_or("");
+            lines.iter().any(|l| l.starts_with(start))
+        };
+        let steps = [
+            EN.spend_backup_shut_the_computer,
+            EN.spend_backup_plug_the_faraday,
+            EN.spend_backup_more_pick_boot_device,
+            EN.spend_backup_if_the_is_missing,
+        ];
+        let mut s = SpendBackup::new();
+        SpendBackup::card(&mut s, Page::Holding);
+        assert!(has(&says(&s), lead));
+        assert!(press_state(&mut s, &cx, EN.spend_backup_more_about).is_some());
+        let open = says(&s);
+        assert!(steps.iter().all(|l| has(&open, l)), "{open:?}");
+        s.came_in(Came::Seed(Fingerprint([1; 4])));
+        let after = says(&s);
+        assert!(!has(&after, lead), "{after:?}");
+        assert!(!steps.iter().any(|l| has(&after, l)), "{after:?}");
+        assert!(has(&after, EN.spend_backup_a_vault_unlocks));
+    }
+}
+
+/// Invariant: Check the money lists a way tried with a passphrase as such, so the same kind tried with and without one reads as two ways.
+/// Regression: Both were listed by the kind alone, two identical "no money" lines.
+/// Owner: app
+#[test]
+fn a_way_tried_with_a_passphrase_says_so() {
+    let tv = TestView::device();
+    let (mut held, fps) = held_session();
+    let id = typed_wallet(1, &mut held);
+    let mut g = Guess::single(Some(fps[0]));
+    let _ = g.no_money();
+    let _ = g.with_passphrase(fps[0]);
+    let _ = g.no_money();
+    let mut s = SpendBackup::new();
+    s.walk_through();
+    s.guess_start(g);
+    s.choose(id);
+    SpendBackup::card(&mut s, Page::Check);
+    let mut cx = tv.ctx();
+    cx.view.session = &held;
+    let kind = EN.spend_backup_native_segwit_kind;
+    let with = format!("{kind} {}", EN.spend_backup_with_a_passphrase);
+    let lines = said_in(&s, &cx);
+    for way in [kind, with.as_str()] {
+        let line = faraday_strings::fill(EN.spend_backup_no_money, &[way]);
+        assert_eq!(lines.iter().filter(|l| **l == line).count(), 1, "{lines:?}");
+    }
+}
+
 /// Invariant: No money on the same wallet takes the addresses back to the first three on each chain, though five more were asked for before.
 /// Regression: The list was only ever extended, so the card kept every address shown after the count had been reset.
 /// Owner: app

@@ -316,7 +316,7 @@ fn sweep<'s>(
                             None => Text::of(EN.sweep_to_other),
                         };
                         blocks.push(Block::Fact {
-                            label: Shown::made(o.address.clone()),
+                            label: Shown::made(o.to.ungrouped(&EN)),
                             value: Shown::made(o.amount.clone()),
                             mono: true,
                         });

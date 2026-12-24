@@ -17,6 +17,7 @@ use faraday_codec::qr::QrMatrix;
 use faraday_crypto::work::Compute;
 use faraday_kernel::{AtLock, Holds, Public, View};
 use faraday_keys::Keys;
+use faraday_present::psbt_words::PaidTo;
 use faraday_psbt::{Level, Psbt, WarningKind};
 use faraday_text::Text;
 use faraday_text::secret::SecretText;
@@ -50,8 +51,8 @@ pub enum Problem {
 
 /// One output, as the review shows it.
 pub struct OutputLine {
-    /// Its address, or empty where the script has none.
-    pub address: Text,
+    /// The address it pays, or its script where that has no address form.
+    pub to: PaidTo,
     /// Its amount, in bitcoin.
     pub amount: Text,
     /// The loaded wallet whose address it is, with the chain and index; `None` flags it.
@@ -379,7 +380,7 @@ pub(crate) fn review(
         .outputs
         .iter()
         .map(|o| OutputLine {
-            address: Text::of(&o.address),
+            to: PaidTo::of(o),
             amount: faraday_organisms::btc(o.amount.to_sat()),
             wallet: whose(c, view, &o.address),
         })

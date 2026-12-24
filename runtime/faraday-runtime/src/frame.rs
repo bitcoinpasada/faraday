@@ -26,6 +26,7 @@ use crate::root::{Addr, Root, Tops};
 use crate::runtime::{Phase, Runtime};
 use crate::seen::Mark;
 
+use faraday_tokens::dims::SCROLL_VIEW_KEEP;
 pub(crate) use faraday_tokens::dims::TOAST_SHOW_MS;
 pub(crate) use faraday_tokens::motion::MOTION_SHORT4;
 
@@ -1756,7 +1757,7 @@ impl<R: Root> Runtime<R> {
     /// place is at the view's top, or as far as the region goes, at once under Reduce motion. The
     /// next frame draws it moved. Where the same region has both, `Top` goes first and `Reveal`
     /// is worked from where the frame drew the place, so a guide opens at its section from the
-    /// top. An order whose anchor the frame did not draw waits, one of the same anchor replaced
+    /// top. `Down` glides the region named a view down, less the strip kept in view. An order whose anchor the frame did not draw waits, one of the same anchor replaced
     /// by the later.
     fn carry_views(&mut self) {
         if self.frame.orders.is_empty() {
@@ -1778,6 +1779,11 @@ impl<R: Root> Runtime<R> {
                     .iter()
                     .find(|r| r.id == anchor)
                     .map(|r| (r, None)),
+                ViewOrder::Down(anchor) => out.regions.iter().find(|r| r.id == anchor).map(|r| {
+                    let offset = self.motion.offset_of(&ComponentId(out.page, r.id));
+                    let view = r.view.h as f32 / f;
+                    (r, Some(offset + (view - SCROLL_VIEW_KEEP).max(1.0)))
+                }),
                 ViewOrder::Reveal(anchor) => out
                     .anchors
                     .iter()

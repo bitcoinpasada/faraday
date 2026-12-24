@@ -2,6 +2,7 @@
 //! `step_body` that say change): worked out from the inspection when it is made, and only read
 //! while drawing.
 
+use faraday_present::psbt_words::PaidTo;
 use faraday_psbt::{Inspection, OutputKind};
 
 /// What an output is to the person.
@@ -39,11 +40,11 @@ pub struct InRow {
     pub sat: Option<u64>,
 }
 
-/// An output: its address, its value and whose it is.
+/// An output: where it pays, its value and whose it is.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct OutRow {
-    /// The address paid.
-    pub address: String,
+    /// The address paid, or the script where it has no address form.
+    pub to: PaidTo,
     /// The value in satoshis.
     pub sat: u64,
     /// Whose the output is.
@@ -90,7 +91,7 @@ impl Table {
                 .outputs
                 .iter()
                 .map(|o| OutRow {
-                    address: o.address.clone(),
+                    to: PaidTo::of(o),
                     sat: o.amount.to_sat(),
                     pays: None,
                     whose: match o.kind {

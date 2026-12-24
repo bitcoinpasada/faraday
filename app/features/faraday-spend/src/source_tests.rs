@@ -222,3 +222,55 @@ fn only_the_file_asked_for_last_opens() {
         let _ = opened_by(&mut flow, &tv, Own::File(second), &bytes);
     }
 }
+
+/// `bytes` brought by Spend from a backup to the spend `s`: whether a note was posted.
+fn brought(s: &mut Spend, tv: &TestView, bytes: &[u8]) -> bool {
+    let mut asked = reads(s.own(Own::Brought(FileId::minted(100)), &tv.ctx()));
+    assert_eq!(asked.len(), 1, "one file is read");
+    let FlowMsg::Own(taken) = asked.remove(0)(bytes) else {
+        panic!("the read answers the flow");
+    };
+    !seen(s.own(taken, &tv.ctx())).notes.is_empty()
+}
+
+/// Invariant: A PSBT Spend from a backup brings while a spend is under way never replaces it: a copy of its own transaction is collected into it, and another transaction is refused with a note, the signatures collected and the nonce round open both kept; with the spend finished, or none open, it opens as a new spend.
+/// Regression: Every PSBT brought opened as a new spend, so a cosigner's copy was not added and another transaction took the place of what was signed or collected.
+/// Owner: app
+#[test]
+fn a_psbt_brought_joins_the_spend_under_way_or_is_refused() {
+    let tv = TestView::demo()
+        .with_key(test_seeds()[0])
+        .with_loaded_wallet(kits()[0].clone())
+        .with_inbox_file("brought.psbt", FileKind::Psbt);
+    let (first, copy) = spend().expect("the Savings spend");
+    let other = faraday_testkit::unsigned(&kits()[1]).expect("another spend");
+    let txid = |s: &Spend| s.open().expect("a spend").work.spend.txid;
+    let mut s = Spend::new();
+    assert!(!brought(&mut s, &tv, &first), "none open: it opens");
+    let own = txid(&s);
+
+    // A round open: another transaction leaves it as it is.
+    let o = s.open.as_mut().expect("a spend");
+    let psbt = o.work.spend.psbt.clone();
+    let round = faraday_psbt::MusigSession::new(own, &[1; 32]);
+    assert!(o.keep_round(&psbt, Some(round)));
+    assert!(brought(&mut s, &tv, &other), "it is refused with a note");
+    assert_eq!(txid(&s), own);
+    assert!(s.open().is_some_and(|o| o.round_held()));
+
+    // A cosigner's copy joins; another transaction then leaves its signature in.
+    assert!(!brought(&mut s, &tv, &copy));
+    assert_eq!(txid(&s), own);
+    let collected = |s: &Spend| s.open().expect("a spend").work.spend.collected.len();
+    assert_eq!(collected(&s), 1);
+    assert!(brought(&mut s, &tv, &other));
+    assert_eq!((txid(&s), collected(&s)), (own, 1));
+
+    // Finished, a new one starts.
+    let mut s = Spend::new();
+    let complete = spend_complete().expect("the signed spend");
+    assert!(!brought(&mut s, &tv, &complete));
+    assert!(s.finished(), "it came with every signature");
+    assert!(!brought(&mut s, &tv, &other));
+    assert_ne!(txid(&s), own);
+}

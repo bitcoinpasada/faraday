@@ -6,7 +6,7 @@ backups 1
 bip85 14
 boot_import 1
 codex32 44
-common 170
+common 169
 compact 63
 compare 0
 create 0
@@ -22,7 +22,7 @@ medium 14
 own_randomness 0
 paper 0
 plan 2
-psbt_refusal 16
+psbt_refusal 14
 samples 1
 scan 4
 screens_backup 54
@@ -41,7 +41,7 @@ screens_wallets 34
 seeds 3
 silent 14
 sources 11
-spend_backup 91
+spend_backup 81
 starter 8
 stick 4
 stick_files 14

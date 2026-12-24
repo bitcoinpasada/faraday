@@ -214,6 +214,46 @@ fn the_table_marks_change_and_not_a_recipient() {
     assert!(rows.iter().any(|r| r.starts_with(EN.step_fee)), "{rows:?}");
 }
 
+/// Invariant: Every output on Review says where its amount goes: one whose script has no address form (data, a bare multisig, an empty script) is named by its script, whole in the table and cut short in the line under Transaction, beside a normal output's address.
+/// Regression: The table lists "Sends" and an amount with nothing between them for such an output, so money leaves with no destination shown.
+/// Owner: app
+#[test]
+fn an_output_with_no_address_is_named_by_its_script() {
+    let key = |byte: u8| [vec![0x21, 0x02], vec![byte; 32]].concat();
+    let multisig = [vec![0x51], key(0x11), key(0x22), vec![0x52, 0xae]].concat();
+    let data = [vec![0x6a, 0x04], b"note".to_vec()].concat();
+    for script in [data, multisig, Vec::new()] {
+        let tv = TestView::demo();
+        let bytes = tweaked(&musig_unsigned().expect("a spend"), |p| {
+            p.unsigned_tx.output[0].script_pubkey = bitcoin::ScriptBuf::from_bytes(script.clone());
+            let other = bitcoin::TxOut {
+                value: bitcoin::Amount::from_sat(1_000),
+                script_pubkey: bitcoin::ScriptBuf::from_bytes(
+                    [vec![0x00, 0x14], vec![7; 20]].concat(),
+                ),
+            };
+            p.unsigned_tx.output.push(other);
+            p.outputs.push(bitcoin::psbt::Output::default());
+        });
+        let mut s = at_review(&tv, bytes);
+        press_drawn(&mut s, &tv, EN.step_show_the_table);
+        let hex = faraday_crypto::hex::encode_string(&script);
+        let whole = Text::fill(EN.psbt_nonstandard_script, &[&hex]);
+        let squeezed = |t: &str| t.replace(' ', "");
+        let lines = drawn_lines(&s, &tv);
+        let to: Vec<String> = lines
+            .iter()
+            .filter(|(k, t)| *k == "row" && t.starts_with(EN.step_sends))
+            .map(|(_, t)| squeezed(t.split(" | ").nth(1).unwrap_or("")))
+            .collect();
+        assert!(to.contains(&squeezed(whole.as_str())), "{to:?}");
+        assert!(to.iter().all(|t| !t.is_empty()), "{to:?}");
+        // The words themselves are never cut into groups.
+        let words = EN.psbt_nonstandard_script.trim_end_matches("{}").trim_end();
+        assert!(lines.iter().any(|(_, t)| t.contains(words)), "{lines:?}");
+    }
+}
+
 /// Invariant: A recipient's address is drawn whole on the smallest panel, in groups of four wrapped onto the lines it needs, its amount at the end of its row: never cut after two lines or ended in an ellipsis.
 /// Regression: A 62-character `bc1p` recipient on the 240 by 320 panel is drawn on two lines and ends in an ellipsis, so the tail the person compares is not shown.
 /// Owner: app
@@ -842,7 +882,9 @@ fn review_states_what_leaves_the_fee_and_the_change() {
     });
     let sent = faraday_organisms::btc(sends);
     assert!(line.contains(sent.as_str()), "{line}");
-    let to = &s.open().expect("opened").work.table.outputs[0].address;
-    let to = faraday_organisms::short(to).as_str().to_string();
+    let to = &s.open().expect("opened").work.table.outputs[0].to;
+    let to = faraday_organisms::short(to.address().expect("an address"))
+        .as_str()
+        .to_string();
     assert_eq!(fact(&under, EN.spend_panel_to_label), to);
 }

@@ -75,6 +75,9 @@ pub struct SpendBackup {
     /// The split sheets of Files, read as they come.
     #[lock(session)]
     pub(crate) sheets: crate::Sheets,
+    /// From a wallet's card, the PSBTs of Files that spend from it.
+    #[lock(session)]
+    pub(crate) card_psbts: Option<crate::payers::CardPsbts>,
     /// A split sheet's bytes on their way.
     #[lock(session)]
     pub(crate) sheet_asked: Waiting,
@@ -199,6 +202,7 @@ impl SpendBackup {
             confirm: None,
             accounts: crate::Accounts::default(),
             sheets: crate::Sheets::default(),
+            card_psbts: None,
             sheet_asked: Waiting::default(),
             several: None,
             key_asked: Waiting::default(),

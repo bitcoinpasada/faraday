@@ -241,6 +241,37 @@ fn a_backup_read_by_the_camera_signs_a_transaction() {
     signature_verifies(&mut run, &psbt);
 }
 
+/// Invariant: With a spend begun from a backup under way, another transaction's PSBT read on Bring the transaction here does not replace it: Spend stands on the spend begun, says the file is for another transaction, and signs the one begun.
+/// Regression: The PSBT read opened as a new spend, and what was signed or collected for the one under way was gone.
+/// Owner: app
+#[test]
+fn a_second_transaction_does_not_replace_the_spend_under_way() {
+    let psbt = faraday_testkit::unsigned_for_address(ORDINARY, ADDRESS)
+        .expect("the spend is made")
+        .expect("the account of the key makes the address");
+    let other = faraday_testkit::unsigned(&faraday_testkit::kits()[1]).expect("another spend");
+    let mut run = Run::start_cameras(1280, 800, 96, &["Camera"]);
+    from_tools(&mut run);
+    seed_scanned(&mut run);
+    run.fixtures.camera_sees_qr(DESCRIPTOR.as_bytes());
+    run.rest();
+    psbt_scanned(&mut run, &psbt);
+    super::open_keys_page(&mut run, faraday_kernel::Tool::SpendBackup);
+    run.bring_where(tab(|s| matches!(s, F::Open(Step::Bring))));
+    run.rest();
+    run.bring_where(own(B::ScanPsbt));
+    run.rest();
+    run.fixtures.camera_sees_qr(&other);
+    run.rest();
+    assert_eq!(run.page().0, "device.Signing", "{:?}", run.texts());
+    let refused = EN.spend_backup_psbt_not_this_spend;
+    let refused = refused.trim_start_matches("{}").trim();
+    let texts = run.texts().join(" ");
+    assert!(texts.contains(refused), "{texts}");
+    signed(&mut run);
+    signature_verifies(&mut run, &psbt);
+}
+
 /// Invariant: With the seed alone, That's everything opens Check the money on the first address of the wallet it makes.
 /// Regression: A backup with no description had no way to its wallet.
 /// Owner: app

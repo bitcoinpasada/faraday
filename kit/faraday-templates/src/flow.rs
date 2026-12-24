@@ -426,6 +426,9 @@ pub struct FlowModel<'s, A> {
     chip: Option<Chip<'s, A>>,
     note: Option<Shown<'s>>,
     forward: Option<Forward<'s, A>>,
+    /// What stands in the forward action's place while the card's end is out of view, on the
+    /// small panel: its label, and the press for the card's scroll.
+    read_to_end: Option<(Shown<'s>, fn(Anchor) -> A)>,
     pick: Option<Pick<'s, A>>,
     take: Option<(Shown<'s>, Content<'s, A>)>,
     foot: Option<Content<'s, A>>,
@@ -474,6 +477,7 @@ impl<'s, A> FlowModel<'s, A> {
             chip: None,
             note: None,
             forward: None,
+            read_to_end: None,
             pick: None,
             take: None,
             foot: None,
@@ -555,6 +559,14 @@ impl<'s, A> FlowModel<'s, A> {
     /// when the hold completes (V31).
     pub fn with_forward_hold(mut self, hold: HoldModel<'s, A>) -> Self {
         self.forward = Some(Forward::Hold(hold));
+        self
+    }
+
+    /// The step is read to its end before its forward action is offered on the small panel, where
+    /// that action is pinned over a card that may go on below it: until the card's end is in view
+    /// the pin bar holds `label`, whose press scrolls the card's region a view down.
+    pub fn with_read_to_end(mut self, label: Shown<'s>, press: fn(Anchor) -> A) -> Self {
+        self.read_to_end = Some((label, press));
         self
     }
 
@@ -1430,6 +1442,45 @@ mod tests {
         });
         let next = out.hits.iter().find(|h| h.press == P(1)).expect("Next");
         assert!(next.rect.bottom() <= 480, "Next at {:?}", next.rect);
+    }
+
+    /// Invariant: A step read to its end offers its forward action, a button or a hold, on the small panel only while the card's end is in view: a card that goes on below holds the press that scrolls it in its place, one that fits or is scrolled to its end holds the action, and the wide layout holds it always.
+    /// Regression: The forward action pinned at the foot is pressed with the card's fee, recipients and warnings never in view.
+    /// Owner: kit
+    #[test]
+    fn a_step_read_to_its_end_keeps_its_forward_action_back() {
+        use faraday_atoms::hold::{HoldModel, HoldTone};
+        // Any anchor reads on with press 9.
+        let gated = |lines: usize, held: bool| {
+            let m = flow(lines).with_read_to_end(Shown::plain("Scroll to the end"), |_| P(9));
+            if !held {
+                return m;
+            }
+            m.with_forward_hold(HoldModel {
+                label: Shown::plain("Sign"),
+                tone: HoldTone::Primary,
+                id: Anchor {
+                    scope: "test",
+                    n: 0,
+                },
+                offered: Offered::Yes(P(1)),
+            })
+        };
+        let presses = |m: &FlowModel<'static, P>, compact: bool| {
+            let mut c = canvas(160);
+            let out = frame(&mut c, &at_rest(None), |ui| {
+                ui.compact = compact;
+                draw(m, ui);
+            });
+            let has = |n: u8| out.hits.iter().any(|h| h.press == P(n));
+            (has(1), has(9))
+        };
+        for held in [false, true] {
+            assert_eq!(presses(&gated(40, held), true), (false, true), "goes on");
+            assert_eq!(presses(&gated(2, held), true), (true, false), "fits");
+            assert!(!presses(&gated(40, held), false).1, "the wide layout");
+        }
+        assert_eq!(presses(&flow(40), true), (true, false), "not declared");
     }
 
     /// Invariant: A step whose onward act is a hold draws its forward action as the hold control, on the wide layout and in the small panel's pin bar alike, so its press is a hold the runtime sends only when the hold completes; a step whose act is not a hold draws a plain button.
