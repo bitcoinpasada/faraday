@@ -121,6 +121,12 @@ pub struct Open {
     kept_read: Option<(Vec<(VaultId, u64)>, Edits)>,
     /// Which open vault holds each session wallet and key, as read.
     kept_in: Vec<KeptIn>,
+    /// Each session wallet and key the file of an open vault holds as it was opened, with that
+    /// vault, read with `kept_in`: every vault that does.
+    in_file: Vec<(KeptOf, VaultId)>,
+    /// Those of `in_file` whose vault's bytes are on a stick, the first vault of each
+    /// (`vaults::Read::kept_on_stick`), as read at the end of every update and notice.
+    kept_on_stick: Vec<KeptIn>,
     /// What each open vault holds, at the store's version it was read at.
     pub(crate) contents: Vec<(VaultId, u64, vaults::VaultHolds)>,
     /// The store's version of each open vault at which `contents` was what its file held.
@@ -357,7 +363,11 @@ impl Open {
         Some(self.vault_label(o))
     }
 
-    pub(crate) fn refresh_unsealed(&mut self, sticks: &crate::on_stick::OnSticks) {
+    pub(crate) fn refresh_unsealed(
+        &mut self,
+        sticks: &crate::on_stick::OnSticks,
+        session: &dyn faraday_kernel::session::Read,
+    ) {
         self.names = self.each.iter().map(|o| self.vault_label(o)).collect();
         self.sources = self.each.iter().map(|o| o.source).collect();
         self.standings = self.standings_of(sticks);
@@ -367,6 +377,23 @@ impl Open {
             .filter(|o| self.changed(o.id))
             .map(|o| self.vault_label(o))
             .collect();
+        let mut stays: Vec<KeptIn> = Vec::new();
+        for (of, vault) in &self.in_file {
+            let Some(at) = self.each.iter().position(|o| o.id == *vault) else {
+                continue;
+            };
+            let noted = self.standings.get(at).is_some_and(|s| s.on_stick.is_some());
+            if (noted || session.read_from_stick(self.each[at].source))
+                && let Some(name) = self.names.get(at)
+                && !stays.iter().any(|k| k.of == *of)
+            {
+                stays.push(KeptIn {
+                    of: *of,
+                    vault: name.clone(),
+                });
+            }
+        }
+        self.kept_on_stick = stays;
     }
 
     /// The figure of what is free moved: a read that lacked memory for a count is made again.
@@ -531,6 +558,25 @@ impl Open {
                 (n, texts)
             })
             .collect();
+        // The wallets each vault's file holds as it was opened: a vault with no edit since is its
+        // file.
+        let filed: Vec<Vec<Text>> = sames
+            .iter()
+            .zip(&named)
+            .map(|((_, texts), (id, _))| {
+                if self.store.version(*id) == 0 {
+                    return texts.iter().map(|k| k.same.clone()).collect();
+                }
+                self.store
+                    .file_records(*id, kind::WALLET)
+                    .filter_map(|r| {
+                        let policy = WalletPolicy::parse_any(c, r.public_text(field::WALLET)?);
+                        policy.ok().map(|p| p.same_text())
+                    })
+                    .collect()
+            })
+            .collect();
+        let mut in_file = Vec::new();
         let wallets = session.wallets();
         let lacks = |t: &Text| {
             let held = |w: &faraday_kernel::session::WalletView| {
@@ -567,6 +613,11 @@ impl Open {
                     vault: label.clone(),
                 });
             }
+            for ((id, _), texts) in named.iter().zip(&filed) {
+                if texts.iter().any(|t| **t == *same) {
+                    in_file.push((KeptOf::Wallet(w.id), *id));
+                }
+            }
         }
         let keys = session.keys();
         for (k, info) in keys.all().enumerate() {
@@ -583,7 +634,16 @@ impl Open {
                 });
             }
         }
+        for (id, _) in &named {
+            let filed = self.store.file_keys(c, keys, *id);
+            in_file.extend(
+                filed
+                    .into_iter()
+                    .filter_map(|k| Some((KeptOf::Key(keys.info(k)?.id), *id))),
+            );
+        }
         self.kept_in = held;
+        self.in_file = in_file;
         self.kept_plans = self.read_kept_plans(c, session);
         self.kept_read = Some(now);
     }
@@ -909,6 +969,8 @@ impl AtLock for Open {
         self.standings.clear();
         self.kept_read = None;
         self.kept_in.clear();
+        self.in_file.clear();
+        self.kept_on_stick.clear();
         self.kept_plans.clear();
         self.unloaded.clear();
         self.lends.clear();
@@ -1130,6 +1192,10 @@ impl vaults::Read for Reader<'_> {
         &self.open.kept_in
     }
 
+    fn kept_on_stick(&self) -> &[KeptIn] {
+        &self.open.kept_on_stick
+    }
+
     fn kept_plan(&self, wallet: faraday_kernel::WalletId) -> Option<&vaults::KeptPlan> {
         self.open
             .kept_plans
@@ -1266,6 +1332,10 @@ impl vaults::Read for State {
 
     fn kept_in(&self) -> &[KeptIn] {
         &self.open.kept_in
+    }
+
+    fn kept_on_stick(&self) -> &[KeptIn] {
+        &self.open.kept_on_stick
     }
 
     fn saves(&self, key: faraday_kernel::KeyId) -> bool {

@@ -7,7 +7,7 @@ use faraday_kernel::{CarryName, CarryValue, Public};
 use faraday_port::Text;
 
 /// What a move carries of Spend: put only in the build that answered `Moves`.
-pub const PSBT: CarryName = CarryName::new("spend.psbt", false, true);
+pub const PSBT: CarryName = CarryName::new("spend.psbt", false);
 
 /// A PSBT offered on another network when the session moved: public values only.
 #[derive(Public, CarryValue, PartialEq, Eq)]

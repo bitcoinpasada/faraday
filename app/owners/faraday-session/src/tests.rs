@@ -1895,11 +1895,11 @@ fn a_key_unwritten_at_a_lock_is_held_again_after_the_restart() {
     assert!(after.waiting().is_empty() && !after.holds().session);
 }
 
-/// Invariant: A lock that changes the mode carries no hold of a key.
-/// Regression: The holds are carried as an entry any mode keeps, and cross a mode change when `main` kept nothing there.
+/// Invariant: A change of mode the person chose carries no hold of a key.
+/// Regression: The holds cross a change of mode, where `main` kept nothing.
 /// Owner: app
 #[test]
-fn a_lock_that_changes_the_mode_carries_no_hold() {
+fn a_chosen_change_of_mode_carries_no_hold() {
     let view = TestView::device().with_selftest_passed();
     let cx = view.ctx();
     let mut state = started(&view);
@@ -1907,7 +1907,7 @@ fn a_lock_that_changes_the_mode_carries_no_hold() {
     let _ = give(&mut state, &cx, 2, Change::Hold(session::Hold(key)));
     let mut carried = Lockbox::empty();
     carry(&mut state, &mut carried);
-    carried.entries.keep_any_mode();
+    carried.entries.keep_for_a_change();
     let mut after = start(&mut carried, &view.ctx()).0;
     let _ = add_words(&mut after, &cx, 3);
     assert!(after.waiting().is_empty());
@@ -1992,6 +1992,44 @@ fn the_vault_files_read_follows_the_files() {
     );
     state.at_lock();
     assert_eq!(*state.vault_files(), session::VaultFiles::None);
+}
+
+/// Invariant: A file read from a stick is known to be on one, over a lock too, and a scanned one is not, until the same file is read from a stick; a scan of it afterwards changes nothing.
+/// Regression: A scanned file was said to be from the stick, so that a change of mode, which empties Files, named it as safe where it was the only copy.
+/// Owner: app
+#[test]
+fn a_file_is_on_a_stick_only_where_it_was_read_from_one() {
+    let view = TestView::device().with_selftest_passed();
+    let cx = view.ctx();
+    let mut state = started(&view);
+    let descriptor = faraday_testkit::kits()[0].descriptor.clone();
+    let put = |state: &mut State, n: u32, name: &str, scanned: bool| {
+        let bytes = faraday_port::bytes::Bytes::new(descriptor.as_bytes().to_vec());
+        let name = Text::of(name);
+        let put = session::PutInbox {
+            name,
+            bytes,
+            scanned,
+        };
+        let _ = give(state, &cx, n, Change::PutInbox(put));
+    };
+    let on = |state: &State| -> Vec<(String, bool)> {
+        let inbox = state.inbox().iter();
+        inbox
+            .map(|f| (f.name.as_str().to_owned(), state.read_from_stick(f.id)))
+            .collect()
+    };
+    let said = |a: bool, b: bool| vec![("read.txt".to_owned(), a), ("seen.txt".to_owned(), b)];
+    put(&mut state, 1, "read.txt", false);
+    put(&mut state, 2, "seen.txt", true);
+    assert_eq!(on(&state), said(true, false));
+    let mut carried = Lockbox::empty();
+    carry(&mut state, &mut carried);
+    let mut state = start(&mut carried, &cx).0;
+    assert_eq!(on(&state), said(true, false), "over a lock");
+    put(&mut state, 3, "seen.txt", false);
+    put(&mut state, 4, "read.txt", true);
+    assert_eq!(on(&state), said(true, true));
 }
 
 /// Invariant: A file put in the Outbox under a name already there replaces it; renaming onto another file's name, in letters of either case, is refused; a write marks the file written only for the bytes it holds.
@@ -3555,11 +3593,11 @@ fn a_loss_the_asker_carries_does_not_stop_its_move() {
     );
 }
 
-/// Invariant: A session whose app holds a backup under way, which a lock changing the mode would lose and a plain lock carries, is not moved by a network of another kind: the offer is refused naming both networks; the same session with no backup under way moves.
-/// Regression: The empty test counted only the session's own holds and the Lock sheet's losses, so a move to another network dropped a GPG, Secure Boot or wallet backup under way with no sheet.
+/// Invariant: An empty session whose app holds a backup under way moves to the network offered, as one without does: the move's lock carries the backup.
+/// Regression: The offer was refused naming both networks, though the move loses nothing.
 /// Owner: app
 #[test]
-fn a_backup_under_way_stops_a_move() {
+fn a_backup_under_way_does_not_stop_a_move() {
     use faraday_bip::keys::Network;
     use faraday_kernel::{Loss, Losses};
     const BACKUP: Loss = Loss::new("backup.key", |s| s.flow_loss_backup_key);
@@ -3571,17 +3609,9 @@ fn a_backup_under_way_stops_a_move() {
         let mut state = started(&view);
         follow_answer(&follow(&mut state, &cx, 1, Network::Testnet))
     };
-    assert_eq!(
-        asked(Losses::one(BACKUP)),
-        Err(Refusal::Network {
-            offered: Network::Testnet,
-            loaded: Network::Mainnet,
-        })
-    );
-    assert_eq!(
-        asked(Losses::NONE),
-        Ok(session::Followed::Moves(Network::Testnet))
-    );
+    for lost in [Losses::one(BACKUP), Losses::NONE] {
+        assert_eq!(asked(lost), Ok(session::Followed::Moves(Network::Testnet)));
+    }
 }
 
 /// A vault holding the words of [`WORDS`] as a key record, loaded for `network` as a vault's load

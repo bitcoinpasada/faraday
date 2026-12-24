@@ -52,6 +52,26 @@ pub struct Settings {
     pub differs_from_stick: bool,
 }
 
+impl Settings {
+    /// Whether a choice is on no stick, so that a start from the boot stick would not have it: one
+    /// the settings file holds and the boot stick's does not (`differs_from_stick`), or one of the
+    /// two the file never holds, set by the person. The clock is not a choice
+    /// ([`Settings::time_set`]).
+    #[must_use]
+    pub fn kept_nowhere(&self) -> bool {
+        let first = Settings::default();
+        self.differs_from_stick
+            || self.seal_amounts != first.seal_amounts
+            || self.nonce_history != first.nonce_history
+    }
+
+    /// Whether the person set a time that is not the computer's own clock.
+    #[must_use]
+    pub fn time_set(&self) -> bool {
+        self.offset_secs != 0
+    }
+}
+
 /// 05 §4.1: the values of a first start, which the settings owner starts from and the runtime
 /// lends where that owner is not yet built.
 impl Default for Settings {

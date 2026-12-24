@@ -134,7 +134,8 @@ impl StepFlow for BackupFlow {
     }
 
     /// A key made and not all written, here or beside, or a hold carried for one: a plain lock
-    /// carries it, a lock that changes the mode does not (`HOLDS`, `KEPT`), so a move refuses.
+    /// and an empty session's move carry it, a change of mode the person chose does not (`HOLDS`,
+    /// `KEPT`), so that change's Lock sheet names it.
     fn lost_by_move_in(&self) -> Losses {
         let waits = self.waiting() || self.beside.iter().any(BackupFlow::waiting);
         Losses::when(waits || !self.holds.is_empty(), KEY_NOT_WRITTEN)

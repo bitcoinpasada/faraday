@@ -437,6 +437,74 @@ fn the_open_vaults_say_which_wallets_and_keys_they_still_hold() {
     assert!(held(&mut state).is_empty());
 }
 
+/// Invariant: a key and a wallet are said to be on a stick only where the vault's bytes are known to be on one and hold them: not for a record put in since the vault was opened, nor for a vault no stick is known to have; the word that a stick has the bytes is enough by itself.
+/// Regression: the sheet of a change of mode, which drops the sealed vault, read "in {vault}" for a key that was only among the vault's unsealed changes.
+/// Owner: app
+#[test]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "test: a key's record is made to be put into a vault, which keeps it"
+)]
+fn a_key_is_on_a_stick_only_where_the_vaults_file_there_holds_it() {
+    use faraday_kernel::vaults::{KeptOf, OnStick, Read};
+    use faraday_kernel::{FactsChanged, Notice};
+    use faraday_keys::{Part, Reveal};
+    use faraday_vault::records::{field, kind};
+    let seeds = faraday_testkit::test_seeds();
+    let kit = faraday_testkit::kits()[0].clone();
+    let view = TestView::device()
+        .with_selftest_passed()
+        .with_key(seeds[0])
+        .with_key(seeds[1])
+        .with_loaded_wallet(kit.clone());
+    let cx = view.ctx();
+    let record = |k: usize| {
+        let keys = cx.view.session.keys();
+        keys.key_record(
+            cx.compute,
+            k,
+            None,
+            false,
+            &[],
+            Reveal::VaultEntry(Part::Words),
+        )
+        .expect("the key's record")
+        .release()
+    };
+    let wallet = Record::new(kind::WALLET).with(field::WALLET, kit.descriptor.as_bytes());
+    let mut state = start(&view);
+    let id = kept_open(&mut state, "a.kdbx");
+    state.open.store.insert(id, record(0)).expect("room");
+    state.open.store.insert(id, wallet).expect("room");
+    let mut opened = reopened(&mut state, id, "a.kdbx", 1);
+    let sha = [5; 32];
+    opened.sha = Some(sha);
+    let mut state = start(&view);
+    assert!(crate::update::keep(&mut state, opened).is_ok());
+    let id = state.open.each()[0].id;
+    let on = |state: &mut State| -> Vec<KeptOf> {
+        let _ = seen(Vaults::notice(
+            state,
+            &Notice::Facts(FactsChanged::Time),
+            &cx,
+        ));
+        state.kept_on_stick().iter().map(|k| k.of).collect()
+    };
+    assert!(on(&mut state).is_empty(), "no stick is known to have it");
+    assert_eq!(state.kept_in().len(), 2);
+    state.on_stick.note(&OnStick {
+        sha,
+        label: Text::of("KEY"),
+    });
+    let first = KeptOf::Key(cx.view.session.keys().info(0).expect("the key").id);
+    let filed = [KeptOf::Wallet(cx.view.session.wallets()[0].id), first];
+    assert_eq!(on(&mut state), filed);
+    state.open.store.insert(id, record(1)).expect("room");
+    state.open.edited(id);
+    assert_eq!(on(&mut state), filed, "the key put in since is not there");
+    assert_eq!(state.kept_in().len(), 3, "though the open vault has it");
+}
+
 /// Invariant: a record deleted on a vault's contents page is no longer said to be kept there, nor the vault's edit unsealed, as soon as the delete is answered, not at the next wall second.
 /// Regression: the Lock card read "in {vault}" for a record already taken out until the next second's tick.
 /// Owner: app

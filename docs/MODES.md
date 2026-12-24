@@ -70,9 +70,11 @@ and `docs/DEMO.md` differ, this holds.
      mode change always shows its sheet (F333): LockAsk titled "Change to
      X?", **Not now** and **Lock and use X**, with nothing listed when the
      session holds nothing. A mode chosen on the pill's sheet closes that
-     sheet first, so the question is asked once. The same
-     refusal when the state cannot be kept (`not_kept`, which also clears
-     `next_mode`); a file in From the stick or For the stick, an unsaved
+     sheet first, so the question is asked once. Where what a lock
+     carries cannot be kept, the change is not refused: nothing but the
+     mode and the input counts is carried by then, so the process ends
+     and the next starts afresh in the product's first mode (spec 05
+     §7.6); a file in From the stick or For the stick, an unsaved
      key or a changed vault is listed in that same sheet, never a second
      one, and Not now keeps them and the mode.
    `Faraday::mode_after_restart()` is `next_mode.unwrap_or(self.mode())`:
@@ -85,7 +87,12 @@ and `docs/DEMO.md` differ, this holds.
    in memory is carried but the mode. A plain lock keeps both boxes as
    before. Files on a stick are not touched. The Lock sheet of a mode
    change says it keeps nothing but the mode (`lock_mode_keeps_nothing`)
-   and does not list the files For the stick as kept.
+   and lists all that goes as wiped: the files in both boxes, an open
+   vault's changes, whose sealed file would wait in the Outbox, the whole
+   vault where no stick has it, settings no stick has and a time set by
+   hand. It says a thing is safe only where a stick has it, or where a
+   copy by hand was checked (spec 05 §1.1); all else is in
+   the error tone.
 7. **What goes.** `Session::set_network` and `Keys::set_network` leave
    every path a person takes; `Keys::set_network` stays only for
    `Session::follow` (point 8) and a shell's start. Its mainnet refusal

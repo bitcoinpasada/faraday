@@ -19,7 +19,7 @@ use crate::vault_sheets::FromVaults;
 use crate::{NotRead, Out, Own, Restore, Step};
 
 /// What a move carries of Restore: put only in the build that answered `Moves`.
-pub const WALLET: CarryName = CarryName::new("restore.wallet", false, true);
+pub const WALLET: CarryName = CarryName::new("restore.wallet", false);
 
 /// A whole description of another network, as a move carries it: public values only.
 #[derive(Public, CarryValue, PartialEq, Eq)]

@@ -265,10 +265,10 @@ fn at_the_seed_step() -> Run {
     run
 }
 
-/// The product started again in Testnet with what `run` carries: Settings' Testnet asks the
-/// Lock sheet, its Lock keeps the carry and the mode, and the next process starts from them.
+/// The product started again in Testnet with the files `run` was started with: Settings' Testnet
+/// asks the Lock sheet, its Lock keeps the mode alone, and the next process starts in it with the
+/// files brought in again.
 fn on_testnet(mut run: Run) -> Run {
-    use faraday_port::storage::{Carry, Files};
     run.touch(&Press::App(AppPress::Device(faraday_device::Press::Home(
         faraday_home::Press::Place(faraday_home::Place::Settings),
     ))));
@@ -278,26 +278,9 @@ fn on_testnet(mut run: Run) -> Run {
     run.touch(&Press::App(AppPress::Device(faraday_device::Press::Power(
         faraday_power::Press::Lock,
     ))));
-    let kept = run.fixtures.kept().expect("the lock kept the carry");
-    let again = |files: &Files| -> Files {
-        files
-            .iter()
-            .map(|(name, bytes)| {
-                (
-                    name.clone(),
-                    faraday_port::bytes::Bytes::new(bytes.expose().clone()),
-                )
-            })
-            .collect()
-    };
-    let carry = Carry {
-        inbox: again(&kept.inbox),
-        outbox: again(&kept.outbox),
-        kept: again(&kept.kept),
-    };
     let mut fixtures = Fixtures::device(Path::new(""));
     fixtures.display_of(SMALL.0, SMALL.1, SMALL.2);
-    fixtures.carrying(carry);
+    fixtures.carrying(super::coins_moved::brought_again(&run));
     Run::start_with(fixtures, SMALL.0, SMALL.1)
 }
 

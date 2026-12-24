@@ -760,11 +760,12 @@ fn kept_by(run: &Run) -> faraday_port::storage::Carry {
 }
 
 /// The device started on the test network, which the wallet of `vault` is of, with that vault in
-/// its Outbox: the network chosen in Settings, and the lock that follows.
+/// its Outbox: the network chosen in Settings, the lock that follows, and the vault brought in
+/// again, as a change of mode keeps no file.
 fn on_testnet_with(vault: Vec<u8>) -> Run {
     use faraday_settings::{ModeAsked, Part, Press as S};
     let settings = |f: fn(&S) -> bool| move |p: &Press| matches!(p, Press::Settings(s) if f(s));
-    let mut run = Run::tall_with(vault);
+    let mut run = Run::tall_with(vault.clone());
     let page = |p: &Press| {
         matches!(
             p,
@@ -792,9 +793,13 @@ fn on_testnet_with(vault: Vec<u8>) -> Run {
     run.touch_where(harness::device(D::Power(faraday_power::Press::Lock)));
     run.rest();
     assert!(run.ended(), "the change of network locks the device");
-    let next = Run::tall_carrying(kept_by(&run));
+    let name = faraday_text::Text::of("test.kdbx");
+    let carry = faraday_port::storage::Carry {
+        outbox: vec![(name, faraday_port::bytes::Bytes::new(vault))],
+        ..kept_by(&run)
+    };
     drop(run);
-    next
+    Run::tall_carrying(carry)
 }
 
 /// The Back up of the kept plan's wallet begun, its vault open: the plan's board.

@@ -58,7 +58,7 @@ fn a_setup_code_read_at_decode_goes_into_the_vault_it_unlocks() {
 const INVOICE: &str = "lnbc1pvjluezsp5zyg3zyg3zyg3zyg3zyg3zyg3zyg3zyg3zyg3zyg3zyg3zyg3zygspp5qqqsyqcyq5rqwzqfqqqsyqcyq5rqwzqfqqqsyqcyq5rqwzqfqypqdpl2pkx2ctnv5sxxmmwwd5kgetjypeh2ursdae8g6twvus8g6rfwvs8qun0dfjkxaq9qrsgq357wnc5r2ueh7ck6q93dj32dlqnls087fxdwk8qakdyafkq3yap9us6v52vjjsrvywa6rt52cm9r9zqt8r2t7mlcwspyetp5h2tztugp9lfyql";
 
 /// The way over the card fills, pressed: its last.
-fn way_pressed(run: &mut Run) {
+pub(super) fn way_pressed(run: &mut Run) {
     let last = (0..3)
         .rev()
         .find(|i| run.draws_where(|p| *p == scan(faraday_scan::Press::Go(*i))))
@@ -68,7 +68,7 @@ fn way_pressed(run: &mut Run) {
 }
 
 /// Decode's Scan reads `code`, which stands on the card.
-fn carded_at_decode(run: &mut Run, code: &[u8]) {
+pub(super) fn carded_at_decode(run: &mut Run, code: &[u8]) {
     run.fixtures.camera(&["Camera"]);
     decode_scanning(run);
     run.fixtures.camera_code(code);

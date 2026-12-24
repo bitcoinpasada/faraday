@@ -49,11 +49,7 @@ pub(super) fn after_the_lock_with(run: &Run, random: Option<[u8; 32]>) -> Run {
 }
 
 /// [`after_the_lock_with`] on a display of `(width, height, dpi)`.
-pub(super) fn after_the_lock_at(
-    run: &Run,
-    random: Option<[u8; 32]>,
-    (width, height, dpi): (u16, u16, u16),
-) -> Run {
+pub(super) fn after_the_lock_at(run: &Run, random: Option<[u8; 32]>, size: (u16, u16, u16)) -> Run {
     let kept = run.fixtures.kept().expect("the lock kept the carry");
     let again = |files: &Files| -> Files {
         files
@@ -66,16 +62,27 @@ pub(super) fn after_the_lock_at(
             })
             .collect()
     };
+    let carry = Carry {
+        inbox: again(&kept.inbox),
+        outbox: again(&kept.outbox),
+        kept: again(&kept.kept),
+    };
+    started_at(carry, random, size)
+}
+
+/// A process started from `carry` on a display of `(width, height, dpi)`, given `random` as its
+/// randomness where it is some, with the ink record on.
+pub(super) fn started_at(
+    carry: Carry,
+    random: Option<[u8; 32]>,
+    (width, height, dpi): (u16, u16, u16),
+) -> Run {
     let mut fixtures = Fixtures::device(Path::new(""));
     fixtures.display_of(width, height, dpi);
     if let Some(random) = random {
         fixtures.randomness(random);
     }
-    fixtures.carrying(Carry {
-        inbox: again(&kept.inbox),
-        outbox: again(&kept.outbox),
-        kept: again(&kept.kept),
-    });
+    fixtures.carrying(carry);
     let mut next = Run::start_with(fixtures, width, height);
     next.watch_text();
     next

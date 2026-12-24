@@ -438,8 +438,12 @@ pub struct Frame<P: Copy + Eq> { nav: Nav<P>, sheets: Vec<FrameSheet>, camera: O
 // lock
 impl CarryName {
     /// A feature's crate declares each of its names as a `const` (its `CARRY`, §4.4).
-    pub const fn new(name: &'static str, first: bool, any_mode: bool) -> Self;
+    pub const fn new(name: &'static str, first: bool) -> Self;
 }
+/// The two names a chosen change of mode carries (05 §7.3), which stand here and not in their
+/// features: the settings owner's `MODE` and the devices feature's `COUNTS` are these.
+pub const MODE_ASKED: CarryName;
+pub const INPUT_COUNTS: CarryName;
 /// Where a held file lives: 05 §7.3's `put_file` and `take_files` take it.
 pub enum FileBox { Inbox, Outbox }
 ```

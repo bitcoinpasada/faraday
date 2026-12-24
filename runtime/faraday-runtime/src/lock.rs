@@ -213,10 +213,17 @@ impl<R: Root> Runtime<R> {
             return;
         }
         match self.phase {
-            Phase::Running => self.begin_lock(Lock {
-                seal: true,
-                idle: true,
-            }),
+            Phase::Running => {
+                // Nobody chose this lock: a mode still asked for on the Lock sheet is given up,
+                // or this lock would be a change of mode and wipe the files.
+                if let Some(addr) = self.root.mode_cancel_asked() {
+                    self.dispatch(addr);
+                }
+                self.begin_lock(Lock {
+                    seal: true,
+                    idle: true,
+                });
+            }
             Phase::Locking | Phase::Ending => {
                 self.pool.give_up_seals();
                 self.running = self.pool.running();
@@ -374,8 +381,12 @@ impl<R: Root> Runtime<R> {
             let mut probe = carried.entries_only();
             self.root.mode(&mut probe, &self.facts.facts)
         };
-        if self.mode != Some(mode) {
-            carried.keep_any_mode();
+        // The kind of lock says what crosses it (§7.3). An empty session's move loses nothing,
+        // though its mode is another; a change of mode the person chose keeps the closed list,
+        // and no file.
+        if self.mode != Some(mode) && !self.moving {
+            carried.keep_for_a_change();
+            files = CarriedFiles::empty();
         }
         // Steps 6 and 7.
         self.wipe_and_drop(false);

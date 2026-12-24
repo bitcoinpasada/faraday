@@ -2758,6 +2758,49 @@ fn a_record_without_the_extension_does_not_hold_it() {
     }
 }
 
+/// Invariant: The keys an open vault's file holds are those of the file as it was opened: a key put in since is not among them, and one whose record was noted on, given a passphrase or taken out since still is.
+/// Regression: A key saved into an open vault and not yet sealed was said to be in the vault's file, and a change of mode then lost it.
+/// Owner: domain
+#[test]
+fn the_keys_of_a_vaults_file_are_those_it_was_opened_with() {
+    let c = compute();
+    let mut keys = Keys::on(Network::Mainnet, true);
+    let other = "zoo zoo zoo zoo zoo zoo zoo zoo zoo zoo zoo wrong";
+    for (words, passphrase) in [(ABANDON, ""), (ABANDON, "p"), (other, "")] {
+        let m = Mnemonic::parse(&c, Language::English, words).expect("the words");
+        keys.add_mnemonic(&c, &m, passphrase, "k", None)
+            .expect("loads");
+    }
+    let mut store = OpenVaults::default();
+    let (id, _) = store
+        .unlock(&c, made(&c, "vault passphrase"), "vault passphrase")
+        .expect("opens");
+    assert_eq!(store.file_keys(&c, &keys, id), [0]);
+    let put = keys
+        .key_record(&c, 2, None, false, &[], Reveal::VaultEntry(Part::Words))
+        .expect("a record")
+        .release();
+    let put = store.insert(id, put).expect("room");
+    let is = |store: &OpenVaults, i: usize, k: usize| {
+        let r = store.records(id).get(i).expect("the record");
+        store.key_record_is(&c, &keys, id, (i, r), k)
+    };
+    assert!(is(&store, put, 2), "the vault holds it now");
+    assert_eq!(store.file_keys(&c, &keys, id), [0], "its file does not");
+    let at = first(&store, id, kind::KEY);
+    assert!(store.set_public(id, at, field::KEY_LABEL, b"Renamed"));
+    assert!(store.set_secret(
+        id,
+        at,
+        field::KEY_PASSPHRASE,
+        &zeroize::Zeroizing::new(b"p".to_vec())
+    ));
+    assert!(is(&store, at, 1), "the record is another key now");
+    assert_eq!(store.file_keys(&c, &keys, id), [0]);
+    assert!(store.remove(id, at));
+    assert_eq!(store.file_keys(&c, &keys, id), [0]);
+}
+
 /// Invariant: An Electrum key's extension is saved only when the person keeps it; a key whose extension is not kept is saved as its master seed alone, which loads as the same key with no Electrum words, since its words without the extension make another seed.
 /// Regression: The extension is written to the vault though the person chose not to keep it, or the words are saved without it and the record no longer reads.
 /// Owner: domain

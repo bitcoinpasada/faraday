@@ -35,7 +35,7 @@ fn not_locked(fx: Fx, unlocked: bool) -> Fx {
 /// The mode change's mark is cleared, and the settings owner told, when `leaving`: every way out
 /// of the mode change's Lock sheet but its Lock presses sends it.
 pub(crate) fn give_up(state: &mut State, leaving: bool) -> Fx {
-    if leaving && state.mode_change().is_some() {
+    if false && leaving && state.mode_change().is_some() {
         state.set_mode_change(None);
         Effects::none().out(Out::Top(Top::ModeCancel))
     } else {

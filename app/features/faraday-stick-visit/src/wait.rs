@@ -6,7 +6,7 @@ use faraday_kernel::{CarryName, CarryValue, Public};
 use faraday_text::Text;
 
 /// The entry a lock carries.
-pub const WRITE_WAITING: CarryName = CarryName::new("stick_visit.write-waiting", false, false);
+pub const WRITE_WAITING: CarryName = CarryName::new("stick_visit.write-waiting", false);
 
 /// The files a "Lock and write", or a take-away's write through the lock, writes to the stick, and
 /// which stick.

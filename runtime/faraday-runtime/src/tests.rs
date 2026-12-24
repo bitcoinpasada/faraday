@@ -13,8 +13,8 @@ use faraday_bip::keys::{Fingerprint, Network};
 use faraday_kernel::settings;
 use faraday_kernel::shared::{self, AnyChange, ChangeId, Done, Empty, Owner};
 use faraday_kernel::{
-    AtLock, Carried, CarryName, CarryValue, Ctx, Edits, Effects, End, Feature, Holds, Job, JobKind,
-    Lock, Message, Mode, Notice, Public, Show, Top, View, session, vaults,
+    AtLock, Carried, CarryName, CarryValue, Ctx, Edits, Effects, End, Feature, FileBox, Holds, Job,
+    JobKind, Lock, Message, Mode, Notice, Public, Show, Top, View, session, vaults,
 };
 use faraday_port as port;
 use faraday_port::event::{Event, Start, Time};
@@ -160,7 +160,15 @@ impl CarryValue for Token {
     }
 }
 
-const TOKEN: CarryName = CarryName::new("test.token", false, false);
+const TOKEN: CarryName = CarryName::new("test.token", false);
+
+thread_local! {
+    /// The mode the settings owner was asked for, which its carry gives `Root::mode`.
+    static ASKED_MODE: core::cell::Cell<Option<u8>> = const { core::cell::Cell::new(None) };
+
+    /// Whether the session's carry holds a file from the stick and one for it.
+    static BOXES: core::cell::Cell<bool> = const { core::cell::Cell::new(false) };
+}
 
 /// An ask the test adapter answers with `Answer::Memory`.
 struct AskMem;
@@ -565,6 +573,7 @@ impl<P: Place> Feature for Probe<P> {
             }
             Msg::Moved(mode) => {
                 log(format!("{name}:Moved({mode})"));
+                ASKED_MODE.set((mode != 0).then_some(mode));
                 Effects::none()
             }
             Msg::End(end) => Effects::none().out(Top::End(end)),
@@ -599,6 +608,11 @@ impl<P: Place> Feature for Probe<P> {
             }
             into.put(TOKEN, &Token(7));
         }
+        if P::NAME == "settings"
+            && let Some(mode) = ASKED_MODE.get()
+        {
+            into.put(faraday_kernel::MODE_ASKED, &Token(mode));
+        }
     }
 }
 
@@ -611,6 +625,15 @@ impl<P: Place> faraday_kernel::session::FilesOwner for Probe<P> {
         Self::carry(state, into);
         if state.only_copy {
             files.mark_only_copy();
+        }
+        if BOXES.get() {
+            for (to, name) in [(FileBox::Inbox, "in.txt"), (FileBox::Outbox, "out.txt")] {
+                files.put_file(
+                    to,
+                    faraday_port::Text::of(name),
+                    faraday_port::bytes::Bytes::new(vec![1]),
+                );
+            }
         }
     }
 }
@@ -665,9 +688,13 @@ macro_rules! test_root {
             type Options = bool;
             const OUTSIDE: bool = $has_outside;
 
-            fn mode(&self, _carried: &mut Carried, _facts: &faraday_kernel::Facts) -> Mode {
+            fn mode(&self, carried: &mut Carried, _facts: &faraday_kernel::Facts) -> Mode {
+                let asked = carried.take::<Token>(faraday_kernel::MODE_ASKED);
                 Mode {
-                    network: Network::Mainnet,
+                    network: match asked {
+                        Some(Token(2)) => Network::Testnet,
+                        _ => Network::Mainnet,
+                    },
                     practice: false,
                     online: false,
                     samples: None,
@@ -704,6 +731,10 @@ macro_rules! test_root {
 
             fn mode_moved(&self, mode: u8) -> Addr<Self> {
                 Addr::Settings(Msg::Moved(mode))
+            }
+
+            fn mode_cancel_asked(&self) -> Option<Addr<Self>> {
+                Some(Addr::Settings(Msg::Moved(0)))
             }
 
             fn close_asked(&self, _tops: &Tops<'_, Self>) -> Option<Addr<Self>> {
@@ -1413,8 +1444,8 @@ fn no_job_a_lock_found_answers_after_the_lock_stops() {
     assert!(!log.contains(&"app:Fan".to_string()), "{log:?}");
 }
 
-/// Invariant: A lock waits for a seal under way, and goes on without it once it has run five minutes: the vault owner is given a second `Close`, and the scope is wiped. A seal that stays away with no lock asked for begins one itself.
-/// Regression: A seal that never finished kept the device open, its keys in memory, for as long as it was powered (main 396702389).
+/// Invariant: A lock waits for a seal under way, and goes on without it once it has run five minutes: the vault owner is given a second `Close`, and the scope is wiped. A seal that stays away with no lock asked for begins one itself, which keeps the files and gives up a mode still asked for.
+/// Regression: A seal that never finished kept the device open, its keys in memory, for as long as it was powered (main 396702389); or the lock it began took the mode a Lock sheet still asked about, and wiped the files.
 /// Owner: runtime
 #[test]
 fn a_lock_goes_on_without_a_seal_that_never_returns() {
@@ -1431,6 +1462,8 @@ fn a_lock_goes_on_without_a_seal_that_never_returns() {
         let mut runtime = started_on_threads();
         runtime.facts.facts.abilities.lock_ends_process = true;
         send(&mut runtime, Addr::Vaults(Msg::HoldSeal));
+        BOXES.set(true);
+        ASKED_MODE.set((!asked).then_some(2));
         if asked {
             let lock = Lock {
                 seal: true,
@@ -1448,7 +1481,9 @@ fn a_lock_goes_on_without_a_seal_that_never_returns() {
             assert!(kept.is_none() && runtime.phase() == Phase::Locking);
             kept = keep_asked(time(&mut runtime, 5 * MINUTE + 1000));
         }
-        assert!(kept.is_some(), "the lock went on, asked: {asked}");
+        let crossed = kept.map(|(_, carry)| crossed(&carry));
+        let all = (1, 1, vec!["test.token".to_string()]);
+        assert_eq!(crossed, Some(all), "the lock went on, asked: {asked}");
         assert_eq!(CLOSES_HELD.take(), Some(2));
         assert!(runtime.tops.app.is_none() && runtime.tops.vaults.is_none());
         // The lane left to the seal ends with the test.
@@ -1492,6 +1527,17 @@ fn keep_asked(effects: Vec<Effect>) -> Option<(AskId, port::storage::Carry)> {
         Effect::Ask(id, Ask::Keep(carry)) => Some((id, carry)),
         _ => None,
     })
+}
+
+/// What a carry holds: how many files from the stick and for it, and its entries by name, sorted.
+fn crossed(carry: &port::storage::Carry) -> (usize, usize, Vec<String>) {
+    let mut names: Vec<String> = carry
+        .kept
+        .iter()
+        .map(|(name, _)| name.as_str().to_string())
+        .collect();
+    names.sort();
+    (carry.inbox.len(), carry.outbox.len(), names)
 }
 
 fn device_that_ends_its_process() -> Runtime<Device> {
@@ -4180,6 +4226,53 @@ fn a_move_from_the_session_locks_after_the_mode_is_given_and_the_next_build_bega
     assert_eq!(runtime.generation, before + 1);
     assert_eq!(runtime.started, faraday_kernel::Started::Moved);
     assert!(log.contains(&"app:started moved".to_string()));
+}
+
+/// Invariant: A lock in the same mode and an empty session's move carry every entry and the files; a change of mode the person chose carries the mode alone and no file, also after a move whose lock stopped.
+/// Regression: The files and the entries of a feature crossed a change of mode, which says that it keeps nothing but the mode; or an empty session lost its files by a move; or a move that stopped left the next chosen change to carry everything.
+/// Owner: runtime
+#[test]
+fn a_chosen_change_of_mode_carries_the_mode_alone_and_a_move_carries_everything() {
+    BOXES.set(true);
+    let lock = || {
+        Addr::App(Msg::Lock(Lock {
+            seal: true,
+            idle: false,
+        }))
+    };
+    let kept = |runtime: &mut Runtime<Device>, addr| {
+        let (_, carry) = keep_asked(send(runtime, addr)).expect("the keep is asked");
+        crossed(&carry)
+    };
+    let names = |names: &[&str]| names.iter().map(|n| (*n).to_string()).collect::<Vec<_>>();
+    let mode_alone = (0, 0, names(&["settings.mode"]));
+
+    let mut runtime = device_that_ends_its_process();
+    assert_eq!(kept(&mut runtime, lock()), (1, 1, names(&["test.token"])));
+
+    let mut runtime = device_that_ends_its_process();
+    send(&mut runtime, Addr::Settings(Msg::Moved(2)));
+    assert_eq!(kept(&mut runtime, lock()), mode_alone);
+
+    ASKED_MODE.set(None);
+    let mut runtime = device_that_ends_its_process();
+    assert_eq!(
+        kept(&mut runtime, Addr::Session(Msg::Move(2))),
+        (
+            1,
+            1,
+            names(&["runtime.moved", "settings.mode", "test.token"])
+        )
+    );
+
+    ASKED_MODE.set(None);
+    let mut runtime = device_that_ends_its_process();
+    CLOSES_HELD.set(Some(0));
+    assert!(keep_asked(send(&mut runtime, Addr::Session(Msg::Move(2)))).is_none());
+    answer_close(&mut runtime, vaults::Closed::Stopped);
+    assert_eq!(runtime.phase(), Phase::Running);
+    send(&mut runtime, Addr::Settings(Msg::Moved(2)));
+    assert_eq!(kept(&mut runtime, lock()), mode_alone);
 }
 
 /// Invariant: A move whose cascade reaches the bound before its item runs still gives the settings owner its mode and restarts in it.

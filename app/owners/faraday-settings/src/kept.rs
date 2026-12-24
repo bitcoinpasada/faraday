@@ -1,5 +1,6 @@
 //! What the settings owner carries through a lock (05 §7.4): the person's choices, and the mode
-//! asked for. Both entries are `any_mode` (a mode change keeps them); both are `Public`.
+//! asked for. A change of mode the person chose keeps the mode alone, as `main` does: the choices
+//! are then the boot stick's file's again, or the first start's. Both entries are `Public`.
 
 use faraday_kernel::settings::{Settings, TextSize};
 use faraday_kernel::{Carried, CarryName, CarryValue, Mode, Public};
@@ -8,11 +9,11 @@ use faraday_text::Text;
 use crate::file;
 
 /// The carry's `settings` entry: the choices and the clock, kept across a lock.
-pub const SETTINGS: CarryName = CarryName::new("settings.kept", false, true);
+pub const SETTINGS: CarryName = CarryName::new("settings.kept", false);
 
 /// The carry's `mode` entry: the mode asked for, which takes effect at this lock and which
 /// `Root::mode` reads (05 §7.5).
-pub const MODE: CarryName = CarryName::new("settings.mode", false, true);
+pub const MODE: CarryName = faraday_kernel::MODE_ASKED;
 
 /// What a session is in: a network, or Practice (the public samples on Testnet). `main`'s
 /// `modes::Mode`. The kernel's `Mode` is built only by a product crate (S9), which maps this one.

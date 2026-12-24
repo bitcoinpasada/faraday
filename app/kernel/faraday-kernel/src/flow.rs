@@ -147,7 +147,7 @@ pub trait StepFlow: AtLock + Sized + 'static {
     fn backups_in(&self, into: &mut Backups) {
         AtLock::backups(self, into);
     }
-    /// What a lock that changes the mode would lose that a plain lock carries, beside what its
+    /// What a change of mode the person chose would lose that a plain lock carries, beside what its
     /// fields name (`AtLock::lost_by_move`, which `Flow` calls through this).
     fn lost_by_move_in(&self) -> Losses {
         AtLock::lost_by_move(self)

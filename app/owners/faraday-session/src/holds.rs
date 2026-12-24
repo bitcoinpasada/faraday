@@ -26,8 +26,8 @@ pub(crate) struct HeldKey {
 /// The keys held for their backup, as one lock leaves them to the next scope: each key's
 /// identity, one line of hex apiece after a version line, with `flow` and the key's fingerprint
 /// after it where a backup flow keeps the hold. The backup flows' own subjects (a GPG fingerprint, a Secure Boot owner
-/// field, a wallet checksum) are not session keys and stay in `backup_flow.kept`. A mode change
-/// keeps nothing, as on `main`.
+/// field, a wallet checksum) are not session keys and stay in `backup_flow.kept`. A change of
+/// mode the person chose keeps none, as on `main`.
 #[derive(Public, Default)]
 pub(crate) struct HeldKeys(pub(crate) Vec<HeldKey>);
 
@@ -39,7 +39,7 @@ const MAX_HELD: usize = 1024;
 /// What follows a hold a backup flow keeps.
 const BY_FLOW: &str = "flow";
 
-pub(crate) const HELD_KEYS: CarryName = CarryName::new("session.held-keys", true, false);
+pub(crate) const HELD_KEYS: CarryName = CarryName::new("session.held-keys", true);
 
 impl CarryValue for HeldKeys {
     fn encode(&self) -> Bytes {
@@ -101,7 +101,7 @@ fn flow_of(rest: &[u8]) -> Option<Fingerprint> {
 #[derive(Public, CarryValue)]
 struct Copied(Vec<[u8; 32]>);
 
-pub(crate) const COPIED: CarryName = CarryName::new("session.copied-keys", false, false);
+pub(crate) const COPIED: CarryName = CarryName::new("session.copied-keys", false);
 
 /// The holds of a session.
 #[derive(Default)]

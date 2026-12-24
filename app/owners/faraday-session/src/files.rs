@@ -179,13 +179,20 @@ fn picture_tells_secret(c: &Compute, bytes: &[u8]) -> bool {
 #[derive(Public, CarryValue, Default)]
 pub(crate) struct Marks(Vec<[u8; 32]>);
 
-pub(crate) const SECRET_OUT: CarryName = CarryName::new("session.secret-out", false, true);
+pub(crate) const SECRET_OUT: CarryName = CarryName::new("session.secret-out", false);
 
 /// The SHA-256 of each picture of the Inbox a lock keeps
 /// ([`Pictured::kept`]), carried beside the Inbox: the next scope keeps the picture by it and does
 /// not read its codes again (`main`'s `pictures`).
-pub(crate) const PUBLIC_PICTURES: CarryName =
-    CarryName::new("session.public-pictures", false, true);
+pub(crate) const PUBLIC_PICTURES: CarryName = CarryName::new("session.public-pictures", false);
+
+/// The names of the Inbox's files that were read from a stick, carried beside the Inbox, where no
+/// two files have one name: the next scope still knows which files are on a stick, and a file with
+/// no name here is on none that is known.
+#[derive(Public, CarryValue, Default)]
+struct FromStick(Vec<Text>);
+
+const FROM_STICK: CarryName = CarryName::new("session.from-stick", false);
 
 /// Costs, for a picture, a PNG decoded and searched for codes (`Work::PngDecode`) and a
 /// `public_code` of each; for an EFI image, an RSA verification per certificate it carries.
@@ -346,6 +353,8 @@ pub(crate) struct Files {
     /// The Inbox's pictures a lock keeps, by handle ([`Pictured::kept`]), told from their bytes
     /// when they were put.
     public_pictures: Vec<FileId>,
+    /// The Inbox's files that were read from a stick, by handle.
+    from_stick: Vec<FileId>,
     /// Whether each PSBT of the Inbox spends from each loaded wallet, as worked out so far: a
     /// handle's file and a wallet's policy do not change, so each pair is derived once.
     pays: Vec<(FileId, WalletId, bool)>,
@@ -501,8 +510,8 @@ impl Files {
 
     /// Takes the files the last build carried, each read again once: of the Inbox, those of kinds
     /// that cannot hold a secret and the pictures whose mark says the last build kept them; of the
-    /// Outbox, every one that was held or does not read as a secret. Both lists of marks are
-    /// entries of `from`.
+    /// Outbox, every one that was held or does not read as a secret. The lists of marks, and which
+    /// files were read from a stick, are entries of `from`.
     pub(crate) fn carried(
         c: &Compute,
         network: Network,
@@ -511,7 +520,9 @@ impl Files {
     ) -> Files {
         let mut files = Files::default();
         let pictures: Marks = from.take(PUBLIC_PICTURES).unwrap_or_default();
+        let FromStick(read) = from.take(FROM_STICK).unwrap_or_default();
         for (name, bytes) in files_in.take_files(FileBox::Inbox) {
+            let from_stick = read.contains(&name);
             let kind = classify(c, name.as_str(), bytes.expose());
             // What was carried was public; a file that now reads as one that may hold a secret
             // is not kept.
@@ -524,6 +535,9 @@ impl Files {
                 let id = files.add(FileBox::Inbox, name, bytes, kind);
                 if picture {
                     files.public_pictures.push(id);
+                }
+                if from_stick {
+                    files.from_stick.push(id);
                 }
                 if let Some(at) = files.inbox.place(id) {
                     files.inbox.gives[at] = gave;
@@ -599,6 +613,28 @@ impl Files {
     /// ([`timestamp::read`]); a binary file held as a secret may be compared unless a code was
     /// read in it.
     pub(crate) fn put_inbox(
+        &mut self,
+        c: &Compute,
+        network: Network,
+        name: &Text,
+        bytes: Bytes,
+        scanned: bool,
+    ) -> Arrived {
+        let arrived = self.read_in(c, network, name, bytes, scanned);
+        // The same file read from a stick after a scan of it is on that stick from then on.
+        if !scanned && !self.read_from_stick(arrived.file) {
+            self.from_stick.push(arrived.file);
+        }
+        arrived
+    }
+
+    /// Whether file `id` was read from a stick.
+    pub(crate) fn read_from_stick(&self, id: FileId) -> bool {
+        self.from_stick.contains(&id)
+    }
+
+    /// Costs what [`Files::put_inbox`] does, whose work this is.
+    fn read_in(
         &mut self,
         c: &Compute,
         network: Network,
@@ -1066,6 +1102,7 @@ impl Files {
     pub(crate) fn carry(&mut self, into: &mut Carried, files: &mut CarriedFiles) {
         let inbox = core::mem::take(&mut self.inbox);
         let mut pictures = Marks::default();
+        let mut read = FromStick::default();
         for (view, bytes) in inbox.views.into_iter().zip(inbox.bytes) {
             if self.dropped_at_lock(&view) {
                 continue;
@@ -1073,7 +1110,13 @@ impl Files {
             if self.public_pictures.contains(&view.id) {
                 pictures.0.push(sha256(bytes.expose()));
             }
+            if self.from_stick.contains(&view.id) {
+                read.0.push(view.name.clone());
+            }
             files.put_file(FileBox::Inbox, view.name, bytes);
+        }
+        if !read.0.is_empty() {
+            into.put(FROM_STICK, &read);
         }
         if !pictures.0.is_empty() {
             into.put(PUBLIC_PICTURES, &pictures);
@@ -1118,6 +1161,7 @@ impl AtLock for Files {
         self.vault_files = VaultFiles::None;
         self.together = Together::default();
         self.public_pictures = Vec::new();
+        self.from_stick = Vec::new();
         self.pays = Vec::new();
     }
 }

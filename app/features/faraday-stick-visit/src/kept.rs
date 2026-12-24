@@ -5,20 +5,20 @@
 use faraday_kernel::{CarryName, CarryValue, Public};
 use faraday_text::Text;
 
-/// "stick_visit.looked": not `any_mode`, as `main` kept nothing at a lock that changes the mode.
-pub const LOOKED: CarryName = CarryName::new("stick_visit.looked", false, false);
+/// "stick_visit.looked": that the boot stick was looked at.
+pub const LOOKED: CarryName = CarryName::new("stick_visit.looked", false);
 
 /// The boot stick was looked at. Written only where it was.
 #[derive(Public, CarryValue, Copy, PartialEq, Eq)]
 pub struct Looked;
 
 /// "stick_visit.receipt": what the last write wrote (`main`'s kept `receipt`), over the idle lock
-/// too. Not `any_mode`, as [`LOOKED`].
-pub const RECEIPT: CarryName = CarryName::new("stick_visit.receipt", false, false);
+/// too.
+pub const RECEIPT: CarryName = CarryName::new("stick_visit.receipt", false);
 
 /// "stick_visit.renamed": the files For the stick the person renamed and no write has put on a
-/// stick yet (`main`'s kept `renamed`). Not `any_mode`, as [`LOOKED`].
-pub const RENAMED: CarryName = CarryName::new("stick_visit.renamed", false, false);
+/// stick yet (`main`'s kept `renamed`).
+pub const RENAMED: CarryName = CarryName::new("stick_visit.renamed", false);
 
 /// The new names.
 #[derive(Public, CarryValue, PartialEq, Eq)]

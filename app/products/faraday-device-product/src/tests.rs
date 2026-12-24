@@ -30,6 +30,7 @@ use std::sync::Arc;
 
 use faraday_fixture_adapters::{Fixtures, Scripted};
 use faraday_port::event::{Event, Input, Key};
+use faraday_port::storage::Files;
 use faraday_port::{Adapters, Waker};
 use faraday_present::Pressed as _;
 use faraday_runtime::{Phase, Runtime, Workers};
@@ -187,6 +188,7 @@ mod lock_truth;
 #[cfg(test)]
 mod making_hide;
 mod messages_ways;
+mod mode_keeps;
 mod motion_cost;
 mod motion_setting;
 #[cfg(test)]
@@ -333,6 +335,20 @@ struct Run {
     picture: Option<Vec<u8>>,
     /// The display's width and height in pixels.
     size: (u16, u16),
+    /// The files from the stick and for it the run was started with, which a journey brings in
+    /// again after a change of mode (`coins_moved::brought_again`).
+    brought: (Files, Files),
+}
+
+/// The files `files`, copied.
+fn copied(files: &Files) -> Files {
+    files
+        .iter()
+        .map(|(name, bytes)| {
+            let bytes = faraday_port::bytes::Bytes::new(bytes.expose().clone());
+            (name.clone(), bytes)
+        })
+        .collect()
 }
 
 impl Run {
@@ -365,11 +381,16 @@ impl Run {
 
     fn start_on(workers: Workers, fixtures: Fixtures, width: u16, height: u16) -> Run {
         let runtime = Runtime::new(Device, Arc::new(NoWake), workers);
+        let given = fixtures.kept();
+        let brought = given.map_or_else(Default::default, |carry| {
+            (copied(&carry.inbox), copied(&carry.outbox))
+        });
         let mut run = Run {
             runtime,
             fixtures,
             picture: None,
             size: (width, height),
+            brought,
         };
         run.runtime.leave_unpainted(true);
         run.settle();
@@ -2779,9 +2800,11 @@ fn changing_the_vault(mut run: Run) -> Run {
 /// The Lock sheet a mode change asks, reached by Home's Settings and its Testnet row: the device
 /// draws no other press that asks a Lock, and the sheet is the plain Lock sheet's loss lines.
 fn lock_sheet(run: &mut Run) -> Vec<String> {
-    run.touch(&Press::App(AppPress::Open(Page::Device(
-        faraday_device::Page::Home,
-    ))));
+    // On Home itself the small panel draws no way to it.
+    let home = Press::App(AppPress::Open(Page::Device(faraday_device::Page::Home)));
+    if has(run, &home) {
+        run.touch(&home);
+    }
     run.touch(&Press::App(AppPress::Device(faraday_device::Press::Home(
         faraday_home::Press::Place(faraday_home::Place::Settings),
     ))));

@@ -6,9 +6,11 @@
 //! window or case, and walks it press by press; one that opens a vault works out its key too.
 
 use faraday_port::event::Input;
+use faraday_port::storage::Carry;
 use faraday_strings::EN;
 
-use super::lock_truth::{after_the_lock, after_the_lock_at, press_lock};
+use super::backup_flow_way_in::kept_by;
+use super::lock_truth::{after_the_lock, press_lock, started_at};
 use super::{Run, go_to, has, set_time_page, with_a_vault_given};
 use crate::{AppPress, Press};
 
@@ -33,8 +35,8 @@ fn set_the_time(p: &Press) -> bool {
 }
 
 /// The next process, in Testnet: Settings' Mode card asks for Testnet, its Lock sheet's Lock ends
-/// this process, and the next one starts in that mode from what the lock kept (the vault file
-/// with it), given `random` as its randomness. The test vaults' wallets are testnet ones, which a
+/// this process, and the next one starts in that mode with the files this one was started with (a
+/// change of mode keeps none, so they are brought in again), given `random` as its randomness. The test vaults' wallets are testnet ones, which a
 /// Mainnet device would not keep.
 pub(super) fn on_testnet(run: Run, random: Option<[u8; 32]>) -> Run {
     on_testnet_at(run, random, (480, 640, 286))
@@ -67,7 +69,16 @@ pub(super) fn on_testnet_at(mut run: Run, random: Option<[u8; 32]>, size: (u16, 
     run.touch(&Press::App(AppPress::Device(faraday_device::Press::Power(
         faraday_power::Press::Lock,
     ))));
-    after_the_lock_at(&run, random, size)
+    started_at(brought_again(&run), random, size)
+}
+
+/// What a change of mode kept, with the files `run` was started with brought in again.
+pub(super) fn brought_again(run: &Run) -> Carry {
+    Carry {
+        inbox: super::copied(&run.brought.0),
+        outbox: super::copied(&run.brought.1),
+        ..kept_by(run)
+    }
 }
 
 /// The vault in the session unlocked from Vaults (its last copy listed), all its Load sheet
