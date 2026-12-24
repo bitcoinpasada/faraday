@@ -784,7 +784,8 @@ impl StepFlow for SpendBackup {
                 | vaults::Changed::Closed(_)
                 | vaults::Changed::Edited(_)
                 | vaults::Changed::Nonces
-                | vaults::Changed::WalletSaved(..) => FlowFx::<SpendBackup>::none(),
+                | vaults::Changed::WalletSaved(..)
+                | vaults::Changed::MovedIn(..) => FlowFx::<SpendBackup>::none(),
             };
         }
         // A sheet that came in by a stick is read too, while What do you have? may show it.

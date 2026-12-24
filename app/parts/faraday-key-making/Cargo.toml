@@ -14,6 +14,7 @@ faraday-keys = { path = "../../../core/faraday-keys" }
 faraday-crypto = { path = "../../../core/faraday-crypto" }
 faraday-text = { path = "../../../core/faraday-text" }
 faraday-pass-field = { path = "../faraday-pass-field" }
+faraday-dice = { path = "../faraday-dice" }
 
 [dev-dependencies]
 # The leak allocator for tests/leak.rs (07 §6.2).

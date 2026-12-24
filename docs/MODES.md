@@ -526,7 +526,8 @@ frame (`faraday_present::aids`: `Present::aids` into `Aids`, a step flow's
 sheet on show, else the page, in the strip; nothing practice-only is drawn
 in a page. Practice is the one condition (owner, 2026-10-24): in Testnet,
 Signet, Regtest and Mainnet, on Faraday Demo too, the aids are gone, and
-the computer's dice rollers are Practice's alone (`Faraday::roller_offered`).
+the computer's dice rollers are Practice's alone (`faraday-key-making`'s
+`State::die_offered`, `faraday-randomness`' `State::roller_offered`).
 
 | Screen | Element | Why it is practice-only |
 |---|---|---|

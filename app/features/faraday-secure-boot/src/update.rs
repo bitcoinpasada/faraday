@@ -106,7 +106,8 @@ impl Feature for SecureBoot {
                     | vaults::Changed::Nonces
                     | vaults::Changed::Keys(_)
                     | vaults::Changed::Loaded(_)
-                    | vaults::Changed::WalletSaved(..),
+                    | vaults::Changed::WalletSaved(..)
+                    | vaults::Changed::MovedIn(..),
                 )
                 | Changed::Session(
                     session::Changed::KeyCame(_)

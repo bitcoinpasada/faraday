@@ -776,6 +776,7 @@ version = "0.0.0"
 dependencies = [
  "faraday-bip",
  "faraday-crypto",
+ "faraday-dice",
  "faraday-entropy",
  "faraday-kernel",
  "faraday-keys",

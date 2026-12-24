@@ -6,8 +6,12 @@ macro_rules! words_paper {
             [$($rest)*]
             $($acc)*
     // ----- paper -----
-    /// Toast in `paper_xor`.
+    /// Why a seed is not split into Seed XOR parts.
     paper_no_words_to_split: "This key has no words to split",
+    /// Line and toast in `paper_section`: the plan does not have the set the key records.
+    paper_set_not_on_plan: "This plan does not have the key's Seed XOR parts, so no new parts are made",
+    /// Toast in `paper_section`: the session refused the new set.
+    paper_set_not_recorded: "No parts were made: the set was not recorded on the key",
     /// Toast in `paper_codex32`. `{}`: `e`.
     paper_codex32: "codex32: {}",
     // ----- pdf (faraday-paper/src/pdf.rs) -----

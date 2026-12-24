@@ -3,6 +3,7 @@
 //! their own, and the menu one of them has open above it. A narrow window sheds in the order of
 //! [`fit`], and a row still wider than the window scrolls sideways by the two arrows at its ends.
 
+mod die;
 mod edge;
 mod fit;
 mod mark;
@@ -17,6 +18,7 @@ use faraday_tokens::dims::{
 };
 use faraday_tokens::palette::Role;
 
+pub use die::DieModel;
 pub use fit::{Fit, Sticks, Widths, fit};
 pub use mark::Mark;
 
@@ -58,6 +60,16 @@ pub struct AidsModel<'s, A> {
     pub more: Option<ButtonModel<'s, A>>,
     /// More's menu is the one drawn, open or fading out.
     pub more_drawn: bool,
+    /// The computer's die, first in the section on a step that takes dice (DESKTOP-HOST §3.2);
+    /// the strip is taller while it stands.
+    pub die: Option<DieModel>,
+    /// The button that opens the choices of rolls per click, beside the die's Roll; `chosen` while
+    /// its menu is open.
+    pub rolls: Option<ButtonModel<'s, A>>,
+    /// The choices, the rows of its menu.
+    pub choices: Vec<ButtonModel<'s, A>>,
+    /// The choices' menu is the one drawn, open or fading out.
+    pub rolls_drawn: bool,
 }
 
 impl<A> AidsModel<'_, A> {
@@ -69,6 +81,10 @@ impl<A> AidsModel<'_, A> {
             lines: Vec::new(),
             more: None,
             more_drawn: false,
+            die: None,
+            rolls: None,
+            choices: Vec::new(),
+            rolls_drawn: false,
         }
     }
 }
@@ -140,6 +156,19 @@ fn lift_all<'s, A, B>(v: Vec<ButtonModel<'s, A>>, lift: fn(A) -> B) -> Vec<Butto
     v.into_iter().map(|b| lift_button(b, lift)).collect()
 }
 
+impl<A> StripModel<'_, A> {
+    /// The strip's height, dp: `HOST_STRIP_H`, or the die's row with a gap above and below while the
+    /// die stands in it.
+    #[must_use]
+    pub fn height(&self) -> f32 {
+        if self.aids.die.is_some() {
+            die::ROW_H + 2.0 * GAP
+        } else {
+            HOST_STRIP_H
+        }
+    }
+}
+
 impl<'s, A: Pressed> StripModel<'s, A> {
     /// The strip with every press lifted into a parent's: the frame that stands the strip beside
     /// the page's aids, whose presses are the frame's, draws them as one row.
@@ -181,6 +210,10 @@ impl<'s, A: Pressed> StripModel<'s, A> {
                 lines: self.aids.lines,
                 more: self.aids.more.map(|b| lift_button(b, lift)),
                 more_drawn: self.aids.more_drawn,
+                die: self.aids.die,
+                rolls: self.aids.rolls.map(|b| lift_button(b, lift)),
+                choices: lift_all(self.aids.choices, lift),
+                rolls_drawn: self.aids.rolls_drawn,
             },
         }
     }
@@ -376,10 +409,10 @@ fn pieces<'a, 's, A: Pressed>(
     (drawn, kept, at_fold)
 }
 
-/// `page` draws in the window less the strip: the canvas shortened by `HOST_STRIP_H`, so what it
-/// lays out and draws is wholly above the strip.
-pub fn above<A: Pressed>(ui: &mut Ui<'_, A>, page: impl FnOnce(&mut Ui<'_, A>)) {
-    ui.above_foot(HOST_STRIP_H, page);
+/// `page` draws in the window less the strip, `foot` tall ([`StripModel::height`]): the canvas
+/// shortened by it, so what it lays out and draws is wholly above the strip.
+pub fn above<A: Pressed>(ui: &mut Ui<'_, A>, foot: f32, page: impl FnOnce(&mut Ui<'_, A>)) {
+    ui.above_foot(foot, page);
 }
 
 /// Draws the strip along the foot of the window: on the whole canvas, where the page above it
@@ -405,20 +438,14 @@ fn draw_foot<A: Pressed>(
     frame: Option<(i32, i32, i32, i32)>,
 ) {
     let (w, h) = (ui.c.width() as f32 / ui.f, ui.c.height() as f32 / ui.f);
-    // The strip is the window's: `HOST_STRIP_H` along its foot in the app's inverse surface, its
+    // The strip is the window's: its height along the foot in the app's inverse surface, its
     // 48 dp controls with 8 dp above and below, and what stands on it drawn in the host scheme,
     // the app's theme in the opposite mode (DESKTOP-HOST §2).
     let bar = HOST_CONTROL_H;
-    let y = h - HOST_STRIP_H + GAP;
+    let strip_h = m.height();
+    let y = h - strip_h + (strip_h - bar) / 2.0;
     let app = ui.theme;
-    ui.fill(
-        0.0,
-        h - HOST_STRIP_H,
-        w,
-        HOST_STRIP_H,
-        0.0,
-        Role::InverseSurface,
-    );
+    ui.fill(0.0, h - strip_h, w, strip_h, 0.0, Role::InverseSurface);
     ui.theme = app.host();
     let room = w - 2.0 * PAD;
     let width = |ui: &Ui<'_, A>, b: &ButtonModel<'_, A>| {
@@ -426,7 +453,7 @@ fn draw_foot<A: Pressed>(
     };
     // The screen's aids stand in a section of their own after Size, the mode's name at its head
     // (DESKTOP-HOST §3); with none, the name stands at the strip's start.
-    let section = !m.aids.buttons.is_empty() || !m.aids.lines.is_empty();
+    let section = !m.aids.buttons.is_empty() || !m.aids.lines.is_empty() || m.aids.die.is_some();
     let head_w = if m.head.as_str().is_empty() {
         0.0
     } else if section {
@@ -455,11 +482,15 @@ fn draw_foot<A: Pressed>(
         let named = ui.button_width(m.head.as_str(), look(b)) + GAP_SMALL;
         (width(ui, b), named)
     });
+    // The die and its choices keep their place, as Roll does.
+    let die_w = m.aids.die.as_ref().map_or(0.0, |_| die::ROOM)
+        + m.aids.rolls.as_ref().map_or(0.0, |b| width(ui, b));
     let widths = Widths {
         head: head_w,
         sticks: &stick_w,
         fold: &fold_w,
         fixed: m.controls.iter().map(|b| width(ui, b)).sum(),
+        die: die_w,
         size: width(ui, &m.size),
         size_short: width(ui, &m.size_short),
         aids: &aid_w,
@@ -484,7 +515,7 @@ fn draw_foot<A: Pressed>(
     // The section's width, worked out while the measuring borrow of `ui` is still held.
     let lines_w: f32 = lines.iter().map(|(_, line_w)| line_w).sum();
     let head = if fit.head { head_w } else { 0.0 };
-    let section_w = head + widths.section(fit) + lines_w;
+    let section_w = head + die_w + widths.section(fit) + lines_w;
     let (fold_pill, kept, at_fold) = pieces(m, fit);
     // A row wider than the window scrolls between two arrows.
     let reach = bar + GAP_SMALL;
@@ -511,7 +542,8 @@ fn draw_foot<A: Pressed>(
         // The whole row centred.
         PAD + (room - content) / 2.0
     };
-    let clip = ui.rect(view_x, y - GAP_SMALL, view_w, bar + 2.0 * GAP_SMALL);
+    let tall = strip_h - 2.0 * (GAP - GAP_SMALL);
+    let clip = ui.rect(view_x, h - strip_h + GAP - GAP_SMALL, view_w, tall);
     let mark = ui.presses_mark();
     let open = scrolls.then(|| ui.region_open(Region::new(ROW, clip).on(Role::InverseSurface)));
     if fit.head && head_w > 0.0 && !section {
@@ -566,10 +598,10 @@ fn draw_foot<A: Pressed>(
     x += ui.showing(&size.label, |ui| {
         button::draw_as(size, ui, (x, y, None, bar), look(size))
     }) + GAP_SMALL;
-    let (in_more, more_x) = if section {
+    let (in_more, more_x, rolls_x) = if section {
         aids(m, ui, (x, y, section_w), (fit, head, &lines), samples)
     } else {
-        (Vec::new(), None)
+        (Vec::new(), None, None)
     };
     if let Some(open) = open {
         ui.clip_presses_since(mark, clip);
@@ -601,44 +633,48 @@ fn draw_foot<A: Pressed>(
             app,
         );
     }
-    // The menu stands up from the bar: More's over More, the sticks' over the fold pill, any
+    // The menu stands up from the bar: More's over More, the die's choices over their button, the sticks' over the fold pill, any
     // other at the strip's end.
     let (rows, over) = if m.aids.more_drawn {
         (in_more.as_slice(), more_x)
+    } else if m.aids.rolls_drawn {
+        (m.aids.choices.as_slice(), rolls_x)
     } else {
         (
             m.menu.as_slice(),
             fold_x.filter(|_| m.menu_at_fold && at_fold),
         )
     };
-    let menu = menu::draw(m, rows, ui, (w, y), over);
+    let menu = menu::draw(m, rows, ui, (w, h - strip_h + GAP), over);
     // The app's frame's edges are the app's own scheme, over what the page drew.
     ui.theme = app;
     let frame = frame.map(|(x, y, fw, fh)| {
         let f = ui.f;
         (x as f32 / f, y as f32 / f, fw as f32 / f, fh as f32 / f)
     });
-    edge::draw(ui, (w, h), (m.focus, m.drop), menu, frame);
+    edge::draw(ui, (w, h, strip_h), (m.focus, m.drop), menu, frame);
     ui.theme = app;
 }
 
 /// Draws the aids' section from `x`, `w` wide, at `fit`: its own colour behind it (the host
 /// scheme's tertiary container), the mode's name, the aids that keep their place (in their short
-/// words where the strip is narrow), More where any is in it, and the lines that fit. Returns
-/// More's rows (the aids with no room, then `samples`) and More's place.
+/// words where the strip is narrow), the computer's die first with its choices after Roll, More where any is in it, and the lines that fit. Returns
+/// More's rows (the aids with no room, then `samples`), More's place and the choices' place.
 fn aids<'s, A: Pressed>(
     m: &StripModel<'s, A>,
     ui: &mut Ui<'_, A>,
     (x, y, w): (f32, f32, f32),
     (fit, head_w, lines): (Fit, f32, &[(&Shown<'s>, f32)]),
     samples: Vec<ButtonModel<'s, A>>,
-) -> (Vec<ButtonModel<'s, A>>, Option<f32>) {
+) -> (Vec<ButtonModel<'s, A>>, Option<f32>, Option<f32>) {
     let bar = HOST_CONTROL_H;
+    let tall = m.height() - 2.0 * GAP;
+    let top = y - (tall - bar) / 2.0;
     ui.fill(
         x,
-        y,
+        top,
         (w - GAP_SMALL).max(0.0),
-        bar,
+        tall,
         RADIUS,
         Role::TertiaryContainer,
     );
@@ -657,6 +693,10 @@ fn aids<'s, A: Pressed>(
         });
         x += head_w;
     }
+    if let Some(d) = &m.aids.die {
+        die::draw(d, ui, (x + GAP_SMALL, top));
+        x += die::ROOM;
+    }
     let main = m.aids.buttons.iter().position(|a| a.main);
     let mut in_more = Vec::new();
     let mut kept = Vec::new();
@@ -672,6 +712,13 @@ fn aids<'s, A: Pressed>(
     // Samples goes into More after the aids.
     in_more.extend(samples);
     for b in &kept {
+        x += ui.showing(&b.label, |ui| {
+            button::draw_as(b, ui, (x, y, None, bar), look(b))
+        }) + GAP_SMALL;
+    }
+    let mut rolls_x = None;
+    if let Some(b) = &m.aids.rolls {
+        rolls_x = Some(x);
         x += ui.showing(&b.label, |ui| {
             button::draw_as(b, ui, (x, y, None, bar), look(b))
         }) + GAP_SMALL;
@@ -693,7 +740,7 @@ fn aids<'s, A: Pressed>(
         });
         x += line_w;
     }
-    (in_more, more_x)
+    (in_more, more_x, rolls_x)
 }
 
 #[cfg(test)]

@@ -27,7 +27,7 @@ fn free() -> faraday_kernel::NoStick<'static> {
         .expect("no stick in the test's view")
 }
 
-fn a_stick() -> faraday_port::storage::StickInfo {
+pub(crate) fn a_stick() -> faraday_port::storage::StickInfo {
     faraday_port::storage::StickInfo {
         id: faraday_port::storage::StickId(faraday_text::Text::of("s")),
         label: faraday_text::Text::of("s"),

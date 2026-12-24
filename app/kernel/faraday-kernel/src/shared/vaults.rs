@@ -1203,6 +1203,11 @@ pub enum Changed {
     /// it): the feature that holds the person's key ticks of the wallet keeps them in the record
     /// (`KeepTicks`), as `main`'s `vault_save_wallet` wrote the wallet's `key_ticks`.
     WalletSaved(VaultId, crate::WalletId),
+    /// The person moved a record into the vault from another one: what a backup tells it by
+    /// (`held::Name::to_text`). It is the person's, and a backup that keeps a list of what the vault
+    /// held before it adds this to it (`main`'s `vault_moved`). Not told of a record no backup
+    /// writes.
+    MovedIn(VaultId, Text),
 }
 
 change!(Vaults, Put => Result<(), PutRefusal>, Err(PutRefusal::NoVault));

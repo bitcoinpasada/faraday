@@ -2,10 +2,10 @@
 # one line a strings file in faraday-strings' en/, with the number of its keys no code reads yet.
 # A count only falls; a raise is a commit that says why.
 address_check 1
-backups 2
+backups 1
 bip85 14
 boot_import 1
-codex32 47
+codex32 44
 common 170
 compact 63
 compare 0
@@ -20,19 +20,19 @@ keygen 81
 lightning 9
 medium 14
 own_randomness 0
-paper 1
+paper 0
 plan 2
 psbt_refusal 16
 samples 1
 scan 4
-screens_backup 64
+screens_backup 54
 screens_create 13
 screens_entry 21
 screens_files 80
 screens_home 8
 screens_parts 11
 screens_restore 15
-screens_settings 6
+screens_settings 5
 screens_sheets 13
 screens_sidebar 14
 screens_spend 17

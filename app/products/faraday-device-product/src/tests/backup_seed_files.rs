@@ -255,6 +255,11 @@ pub(super) fn the_card_past_the_flow(run: &mut Run) {
     });
     // A vault of one wallet and its seeds loads them with nothing asked.
     run.rest();
+    the_card_from_the_flow(run);
+}
+
+/// Back on the wallet's backup flow, which Wallets opens on, to Wallets start, and the wallet's card.
+pub(super) fn the_card_from_the_flow(run: &mut Run) {
     let start = faraday_device::Page::Wallets(faraday_wallets_area::Page::WalletsStart);
     go_to(run, start, faraday_home::Place::Wallets);
     run.rest();

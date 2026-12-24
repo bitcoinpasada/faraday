@@ -459,6 +459,14 @@ impl StepFlow for BackupFlow {
                     f.vault_edited(*id, &cx.view);
                 }
             }
+            Notice::Shared(Changed::Vaults(vaults::Changed::MovedIn(id, name))) => {
+                if let Some(salt) = cx.view.vaults.open().vault_id(*id) {
+                    self.moved_in(salt, name);
+                    for f in &mut self.beside {
+                        f.moved_in(salt, name);
+                    }
+                }
+            }
             Notice::LockStopped => {
                 self.making_stopped();
                 self.restore_ready();

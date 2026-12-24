@@ -8850,9 +8850,15 @@ mod set_records {
             parts: vec![[3; 4], [4; 4]],
         };
         assert_eq!(
-            record(&mut state, &cx, 3, fp, SetMade::Xor(other)),
+            record(&mut state, &cx, 3, fp, SetMade::Xor(other.clone())),
             Err(RecordRefusal::Kept)
         );
+        // Make new parts replaces the set, as the person asked for it by name.
+        assert_eq!(
+            record(&mut state, &cx, 9, fp, SetMade::XorAgain(other.clone())),
+            Ok(())
+        );
+        assert_eq!(state.keys().all().next().unwrap().xor, Some(other));
         assert_eq!(
             record(
                 &mut state,

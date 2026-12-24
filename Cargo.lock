@@ -1823,6 +1823,7 @@ dependencies = [
  "faraday-app-test",
  "faraday-bip",
  "faraday-crypto",
+ "faraday-dice",
  "faraday-entropy",
  "faraday-kernel",
  "faraday-keys",

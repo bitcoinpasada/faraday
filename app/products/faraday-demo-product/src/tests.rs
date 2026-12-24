@@ -53,6 +53,8 @@ mod nav_flows;
 #[cfg(test)]
 mod never_real_seed;
 #[cfg(test)]
+mod new_key_die;
+#[cfg(test)]
 mod new_key_result;
 mod pull_unlock;
 mod samples_picks;

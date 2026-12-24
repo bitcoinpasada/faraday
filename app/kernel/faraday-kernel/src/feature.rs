@@ -150,6 +150,10 @@ pub enum UnlockAnswer {
     /// opened it, it is closed again unless it was itself edited since. Only a backup flow asks for
     /// one vault (`vaults::FlowUnlock`).
     Another,
+    /// The file is an older copy of its vault and the person answered **Open this copy?** with
+    /// **Keep locked**: it is closed unread, and the file is given up. Only a backup flow is told
+    /// it; the import is told `Ended`.
+    KeptLocked,
 }
 
 /// Why an unlock of a vault the Files area's import brought stopped, public facts only

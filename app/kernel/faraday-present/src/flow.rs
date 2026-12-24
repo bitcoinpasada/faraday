@@ -1265,8 +1265,7 @@ where
         }
     }
     // Practice's aids of the step, carried for the frame's host strip and never drawn here.
-    let (buttons, lines) = inner.aids(view, show).into_parts();
-    model.with_aids(buttons, lines)
+    model.with_aids(inner.aids(view, show).into_parts())
 }
 
 /// A worded line as the kit's text, owned where the line is made.

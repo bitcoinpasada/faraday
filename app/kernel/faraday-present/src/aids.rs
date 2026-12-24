@@ -10,13 +10,14 @@ use faraday_kernel::{Show, View};
 use faraday_organisms::{Offered, Pressed, Shown};
 
 /// One button a page hands the strip: the flow template's, so a step flow's model carries it.
-pub use faraday_templates::flow::Aid;
+pub use faraday_templates::flow::{Aid, DieAid, Handed};
 
 /// The aids a page or sheet hands the frame: its buttons and its lines, in the order handed.
 pub struct Aids<'s, A> {
     practice: bool,
     buttons: Vec<Aid<'s, A>>,
     lines: Vec<Shown<'s>>,
+    die: Option<DieAid<'s, A>>,
 }
 
 impl<'s, A: Pressed> Aids<'s, A> {
@@ -28,6 +29,7 @@ impl<'s, A: Pressed> Aids<'s, A> {
             practice: view.mode.practice,
             buttons: Vec::new(),
             lines: Vec::new(),
+            die: None,
         }
     }
 
@@ -38,6 +40,7 @@ impl<'s, A: Pressed> Aids<'s, A> {
             practice: false,
             buttons: Vec::new(),
             lines: Vec::new(),
+            die: None,
         }
     }
 
@@ -52,11 +55,12 @@ impl<'s, A: Pressed> Aids<'s, A> {
     /// with the flow template hands for its flow.
     #[must_use]
     pub fn flow(model: &faraday_templates::flow::FlowModel<'s, A>) -> Self {
-        let (buttons, lines) = model.aids();
+        let handed = model.aids().clone();
         Aids {
             practice: true,
-            buttons: buttons.to_vec(),
-            lines: lines.to_vec(),
+            buttons: handed.buttons,
+            lines: handed.lines,
+            die: handed.die,
         }
     }
 
@@ -108,6 +112,14 @@ impl<'s, A: Pressed> Aids<'s, A> {
         }
     }
 
+    /// Hands the frame Faraday Demo's one die, which stands first among the aids with the choices
+    /// of rolls per click; its Roll is [`Aids::main`].
+    pub fn die(&mut self, die: DieAid<'s, A>) {
+        if self.practice {
+            self.die = Some(die);
+        }
+    }
+
     /// Hands the frame **Use faraday** for a passphrase field, "Sample" where the strip is
     /// narrow, while the field offers it (`faraday_pass_field::Read::chip`: in Practice, empty
     /// and untouched this visit). A pair hands one, which fills both.
@@ -130,7 +142,7 @@ impl<'s, A: Pressed> Aids<'s, A> {
     /// Whether the page hands nothing.
     #[must_use]
     pub fn is_empty(&self) -> bool {
-        self.buttons.is_empty() && self.lines.is_empty()
+        self.buttons.is_empty() && self.lines.is_empty() && self.die.is_none()
     }
 
     /// The buttons handed, in order.
@@ -145,10 +157,14 @@ impl<'s, A: Pressed> Aids<'s, A> {
         &self.lines
     }
 
-    /// The buttons and the lines, taken: the frame stands them in the strip.
+    /// The buttons, the lines and the die, taken: the frame stands them in the strip.
     #[must_use]
-    pub fn into_parts(self) -> (Vec<Aid<'s, A>>, Vec<Shown<'s>>) {
-        (self.buttons, self.lines)
+    pub fn into_parts(self) -> Handed<'s, A> {
+        Handed {
+            buttons: self.buttons,
+            lines: self.lines,
+            die: self.die,
+        }
     }
 
     /// The aids with their presses lifted into a parent's, as a composite lifts a child's page.
@@ -172,6 +188,16 @@ impl<'s, A: Pressed> Aids<'s, A> {
                 })
                 .collect(),
             lines: self.lines,
+            die: self.die.map(|d| DieAid {
+                face: d.face,
+                tumble: d.tumble,
+                per: d.per,
+                choices: d
+                    .choices
+                    .into_iter()
+                    .map(|(label, o, on)| (label, offered(o), on))
+                    .collect(),
+            }),
         }
     }
 }

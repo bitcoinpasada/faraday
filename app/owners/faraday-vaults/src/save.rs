@@ -4,7 +4,7 @@
 //! (`put_staged`), and a refused put said in the frame's note, as is a silent payments record a
 //! loaded key contradicts, which is not saved.
 
-use faraday_kernel::vaults::PutRefusal;
+use faraday_kernel::vaults::{PutRefusal, read_vault};
 use faraday_kernel::{Ctx, Effects, Feature, Line, Public, Show, Worded};
 use faraday_keys::vault::VaultId;
 use faraday_text::Text;
@@ -88,6 +88,25 @@ fn answered(
             Effects::none().note(Unsaved::Sealing)
         }
         Err(why) => Effects::none().note(Unsaved::Put(why)),
+    }
+}
+
+/// Costs what `read_vault` costs for vault `v`. The record just moved into open vault `v`, its last,
+/// told by what a backup tells it by (`vaults::Changed::MovedIn`), where a backup writes such a
+/// record.
+pub(crate) fn moved_in(state: &State, v: VaultId, cx: &Ctx<'_>) -> Effects<Msg, Out> {
+    let store = &state.open.store;
+    let last = store.records(v).iter().last().map(|(at, _)| at);
+    let c = cx.compute;
+    let reads = read_vault(store, c, cx.view.session.keys(), v, &|t| {
+        faraday_intake::wallet::described(c, t)
+    });
+    let put = reads.into_iter().find(|r| Some(r.at) == last);
+    match put.and_then(|r| r.held) {
+        Some(h) => Effects::none().out(Out::Shared(faraday_kernel::shared::Changed::Vaults(
+            faraday_kernel::vaults::Changed::MovedIn(v, h.name.to_text()),
+        ))),
+        None => Effects::none(),
     }
 }
 

@@ -60,10 +60,13 @@ impl MakeWallet {
                 // A slot's key is made as words.
                 | MakingPress::Needed(_)
                 | MakingPress::Dealt(_)
-                | MakingPress::Share(_) => false,
+                | MakingPress::Share(_)
+                // The computer's die is New key's.
+                | MakingPress::Roller(_)
+                | MakingPress::Count(_) => false,
             },
             MakingMsg::Pass(_) | MakingMsg::Drawn(_) => true,
-            MakingMsg::QuizSeed(_) | MakingMsg::Split(_) => false,
+            MakingMsg::QuizSeed(_) | MakingMsg::Split(_) | MakingMsg::Rolled(_) => false,
         }
     }
 

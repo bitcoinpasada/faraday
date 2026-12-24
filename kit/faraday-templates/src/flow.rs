@@ -107,6 +107,31 @@ pub struct Aid<'s, A> {
     pub main: bool,
 }
 
+/// Faraday Demo's one die beside a step's dice (`docs/CODEX32.md` §5.6), handed to the frame as an
+/// [`Aid`] is: the frame stands it first among the aids, its Roll being the step's main aid.
+#[derive(Clone)]
+pub struct DieAid<'s, A> {
+    /// The face it shows, 1 to 6; 0 before any roll.
+    pub face: u8,
+    /// The click it tumbles for, told from another by this number; none at rest.
+    pub tumble: Option<u32>,
+    /// How many rolls a click makes, as the button that opens the choices says it.
+    pub per: Shown<'s>,
+    /// The choices of rolls per click, in order, and whether each is the one chosen.
+    pub choices: Vec<(Shown<'s>, Offered<A>, bool)>,
+}
+
+/// What a step hands the frame for the host strip.
+#[derive(Clone)]
+pub struct Handed<'s, A> {
+    /// The aids' buttons.
+    pub buttons: Vec<Aid<'s, A>>,
+    /// The lines saying what Practice does.
+    pub lines: Vec<Shown<'s>>,
+    /// The computer's die, on a step that takes dice.
+    pub die: Option<DieAid<'s, A>>,
+}
+
 /// The chip at the head of the card: where the flow goes next.
 pub struct Chip<'s, A> {
     /// The text shown.
@@ -406,7 +431,7 @@ pub struct FlowModel<'s, A> {
     foot: Option<Content<'s, A>>,
     sheet: Option<ChoicesSheet<A>>,
     /// Practice's aids the step hands the frame, and its lines: carried, never drawn here.
-    aids: (Vec<Aid<'s, A>>, Vec<Shown<'s>>),
+    aids: Handed<'s, A>,
 }
 
 impl<'s, A> FlowModel<'s, A> {
@@ -453,7 +478,11 @@ impl<'s, A> FlowModel<'s, A> {
             take: None,
             foot: None,
             sheet: None,
-            aids: (Vec::new(), Vec::new()),
+            aids: Handed {
+                buttons: Vec::new(),
+                lines: Vec::new(),
+                die: None,
+            },
         }
     }
 
@@ -467,14 +496,14 @@ impl<'s, A> FlowModel<'s, A> {
 
     /// Practice's aids of the step on show and its lines, for the frame to stand in the host
     /// strip; the template draws none of them.
-    pub fn with_aids(mut self, buttons: Vec<Aid<'s, A>>, lines: Vec<Shown<'s>>) -> Self {
-        self.aids = (buttons, lines);
+    pub fn with_aids(mut self, aids: Handed<'s, A>) -> Self {
+        self.aids = aids;
         self
     }
 
     /// The aids handed with [`FlowModel::with_aids`], for the frame.
-    pub fn aids(&self) -> (&[Aid<'s, A>], &[Shown<'s>]) {
-        (&self.aids.0, &self.aids.1)
+    pub fn aids(&self) -> &Handed<'s, A> {
+        &self.aids
     }
 
     /// Your choices: one row for each step answered or still to answer.

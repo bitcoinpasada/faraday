@@ -306,8 +306,8 @@ own row, in the order the person chooses, and unlocks nothing by itself
   **Unlock {vault}**, with Unlock's memory check; a vault kept at several
   places is unlocked once; one vault unlocks at a time, and while it
   does the other rows' presses are dimmed; a file found to be an older
-  copy stays locked, as **Keep locked** leaves it, until the flow asks
-  **Open this copy?** itself (§4.2);
+  copy stays locked while **Open this copy?** asks over the card, and
+  after **Keep locked** its row offers **Open** again (§4.2);
 - each new vault: **Make {vault}**, Make a new vault (decision 21's
   Size, Name and passphrase), its own passphrase, once per vault of the
   plan. Where only Create applies (no vault found on the sticks, none
@@ -1388,8 +1388,9 @@ filled, sealed and written (§10.2), in a round of the flow
   copy, which names it and the vault and changes nothing: "Passphrase of
   b2e35a7d stays in Home: nothing else here holds it"; the vault that has
   it is unlocked, or the key added from its copy. The Vaults card asks for
-  that vault where the plan has one. What the vault held before the backup
-  is never taken out. A codex32 string is never replaced: a vault that
+  that vault where the plan has one. What the vault held before the backup,
+  and what the person moved into it since from another vault, is never
+  taken out. A codex32 string is never replaced: a vault that
   holds another under the name of the plan's stops the copy, which names
   both the string and the vault (`docs/CODEX32.md` §9.5). All of this is
   looked for before anything is asked to be typed.
@@ -3283,11 +3284,27 @@ kept leaves the plan as it was and marks the row for this visit only
 seed and fingerprint, or its set's identifier, group and member, so a
 press from a frame drawn before changes nothing.
 
+**Built** (`faraday-backup` `split.rs`, `split_card.rs`): the split
+into 2 or 3 parts, under the words on show on the seed's copy card, and
+**Make new parts** there for a key with a set. The set is recorded on
+the key first, and the parts are shown and the plan takes them only once
+the session has kept it. A key on another word list than the English, or
+with a set the plan has neither as its own nor as an old one, is offered none, as is a press that reaches it anyway, and past the lock
+none is made. The parts stay until **Put them away** (a second press
+where one is not checked), an item of another seed, the removal of the
+seed's key or a lock; idle Hide
+and a check hide their words. **Check my copy** of a part, there or on
+the Seed XOR item, compares the words with the part while it is here,
+naming the word that differs, and else its fingerprint with the plan's
+current set's, never the key's own record, which can still be the old
+set. The quick paper backup (§19) makes no parts. On
+the wallet's chart a kept part's or share's line reads with the number
+and words given here.
+
 **Open:** a SLIP-39 share's fingerprint, its kept field and its Check my
 copy are not built. A kept part's or share's chart sheet's **I destroyed
 it** (with the open vaults written, and an open Back up's plan dropping
-it) is not built; neither is **Make new parts** on Back up's Seed XOR
-section.
+it) is not built.
 
 ## 19. The quick paper backup (owner, 2026-11-17)
 

@@ -644,12 +644,11 @@ passphrase is a seed with a passphrase to Back up's plan, which asks
 where it goes.
 
 **The roller** (F96, `docs/CODEX32.md` §5.6; Faraday Demo only, never
-the stick, the Pi or the website). Beside the dice entry of every dice
-way of the randomness step stands one die, drawn as the dice pad's row
-(DESIGN §4.3, Dice roller): **Rolled by this computer** over it, **Roll**
-beside it, and **Rolls per click**: **1** (the default) · **5** · **10** ·
-**To the end** · a number typed. The pad and its entries stay for real
-dice, and the person uses either or both. A click's values land on the
+the stick, the Pi or the website). While the dice entry of any dice way of
+the randomness step is open, one die stands in the host strip (DESIGN §4.3,
+Dice roller), with **Rolled by this computer** beside it, **Roll** and
+**Rolls per click**: **1** (the default) · **5** · **10** · **To the end** ·
+a number typed. The pad and its entries stay for real dice, and the person uses either or both. A click's values land on the
 entries as presses would, from this computer's randomness (`fresh`), all
 at once in the frame that shows the click; the die then tumbles a moment
 (200 ms), not at all under Reduce motion (MOTION). The entropy line reads "simulated dice", or

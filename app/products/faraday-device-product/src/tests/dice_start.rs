@@ -7,6 +7,7 @@ use faraday_key_making::{Press as M, Way};
 use faraday_keygen::Press as P;
 use faraday_port::event::{Key, KeyBy};
 use faraday_present::FlowPress;
+use faraday_strings::EN;
 
 use super::Run;
 use super::dice_working::{SIZES, new_key_way};
@@ -72,5 +73,30 @@ fn dice_open_by_the_windows_columns() {
             on_faces,
             "{size:?}"
         );
+    }
+}
+
+/// Invariant: The device has no die of its own: beside New key's dice, whatever way reads them, nothing rolls for the person, before the first roll and after it.
+/// Regression: Faraday Demo's die was offered by the making both products share, so the device rolled the dice a key is made of.
+/// Owner: app
+#[test]
+fn the_device_rolls_no_dice() {
+    for way in [
+        Way::DiceWords,
+        Way::DiceFlips,
+        Way::DiceHashed,
+        Way::DiceSixAsZero,
+    ] {
+        let mut run = new_key_way(SIZES[0], way);
+        for _ in 0..2 {
+            let die = |p: &Press| matches!(key_gen(p), Some(P::Making(M::Roller(_))));
+            assert!(!super::dice_working::drawn(&mut run, die));
+            let lines = run.page_lines();
+            for word in [EN.roller_roll, EN.roller_by_this_computer] {
+                assert!(!lines.iter().any(|t| t == word), "{word}: {lines:?}");
+            }
+            run.input(faraday_port::event::Input::Key(Key::Char('2')));
+            run.rest();
+        }
     }
 }

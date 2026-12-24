@@ -12,6 +12,9 @@ pub enum Menu {
     /// The screen's practice aids the strip's width left no room for, and Samples where it is
     /// narrowest (DESKTOP-HOST §3).
     More,
+    /// How many rolls a click of the computer's die makes, on a step that shows the die
+    /// (DESKTOP-HOST §3.2).
+    Rolls,
 }
 
 /// A row of the Samples sheet: a wallet's or a key's place in its list.

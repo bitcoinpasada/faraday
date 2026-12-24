@@ -97,6 +97,23 @@ fn a_wallets_copy_fills_the_round_and_goes_on_to_the_lock() {
     assert!(marks.is_some_and(|(_, m)| m.contains(&0) && m.contains(&1)));
 }
 
+/// Invariant: What the person moves into a vault the backup keeps a list for joins what that vault held before the backup, once, and the copy is asked with it; a move into another vault changes nothing.
+/// Regression: The list stood as it was at Lock and write, so the copy took a key the person had moved in for the backup's own and took it out.
+/// Owner: app
+#[test]
+fn what_is_moved_into_a_vault_of_the_backup_is_the_persons() {
+    let (mut f, view) = at_the_copy();
+    let name = Name::key("9a6a2580", false).to_text();
+    for (salt, held) in [([8; 32], 0), ([9; 32], 1), ([9; 32], 1)] {
+        f.moved_in(salt, &name);
+        let part = f.wallet.as_ref().expect("a wallet's flow");
+        assert_eq!(part.before.len(), 1);
+        assert_eq!(part.before[0].1.len(), held);
+    }
+    let (change, _) = asked(f.forward(&view.ctx()).expect("Copy the key goes"));
+    assert_eq!(copy_of(change).before, vec![([9; 32], vec![name])]);
+}
+
 /// Invariant: A copy that stops changes nothing of the backup: the flow stays at Copy the key, says why, and the press may be made again.
 /// Regression: The vault read as filled though nothing was written in it, or the press stayed refused as under way.
 /// Owner: app

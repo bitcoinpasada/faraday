@@ -381,6 +381,21 @@ impl BackupFlow {
         self.live.not_it = Some((v, file));
     }
 
+    /// **Keep locked**, at **Open this copy?** over the card: the passphrase field closes. A vault
+    /// the plan knows goes back to its own copy; any other keeps its file. The row offers **Open**
+    /// again (`main`'s `flow_unlock_given_up`).
+    fn kept_locked(&mut self, v: usize) {
+        if let Some(vp) = self.plan.vaults.get_mut(v).filter(|vp| vp.salt.is_some()) {
+            vp.trying = None;
+        }
+        if self.live.no_pass == Some(v) {
+            self.live.no_pass = None;
+        }
+        self.live.opening = None;
+        self.live.pass = None;
+        self.live.vault_why = None;
+    }
+
     /// The vault owner's answer to vault `v`'s unlock. An open vault that is another vault of
     /// the plan, or whose identifier differs from the one the plan knows, is not taken: "{file}
     /// is not {vault}". Otherwise the plan knows the vault by its file and identifier from now.
@@ -400,6 +415,7 @@ impl BackupFlow {
             Err(UnlockAnswer::Ended) => return,
             // The vault owner has closed it again.
             Err(UnlockAnswer::Another) => return self.not_this_vault(v),
+            Err(UnlockAnswer::KeptLocked) => return self.kept_locked(v),
             Err(why) => {
                 self.live.vault_why = Some((v, why));
                 return;

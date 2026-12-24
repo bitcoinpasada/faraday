@@ -157,8 +157,8 @@ impl State {
         }
     }
 
-    /// Whether **Open this copy?** is asked of a vault the import unlocks: over the page the import
-    /// is on, not Unlock's own.
+    /// Whether **Open this copy?** is asked of a vault the import or a backup flow unlocks: over
+    /// the page it is on, not Unlock's own.
     pub fn asks_over_a_page(&self) -> bool {
         self.imported && self.older.is_some()
     }

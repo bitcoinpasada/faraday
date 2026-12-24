@@ -19,6 +19,8 @@ pub(crate) struct Passed {
 pub(crate) struct Ended {
     /// The entries in and the entries needed.
     pub(crate) entered: (usize, usize),
+    /// Whose dice made them.
+    pub(crate) dice: crate::steps::Dice,
     /// How many cautions the entries had.
     pub(crate) cautions: u8,
     /// The shares the key was dealt as.
@@ -88,7 +90,8 @@ impl KeyGen {
     /// making is Make a new wallet's own.
     pub(crate) fn new() -> KeyGen {
         KeyGen {
-            making: faraday_key_making::State::new(false, faraday_pass_field::Where::NewKey),
+            making: faraday_key_making::State::new(false, faraday_pass_field::Where::NewKey)
+                .with_die(),
             start: None,
             others_open: false,
             at: Step::Start,
@@ -153,6 +156,13 @@ impl KeyGen {
     /// The key is made for Make a new wallet's single key backed up as codex32 shares.
     pub fn codex32_slot(&self) -> bool {
         self.codex32_slot
+    }
+
+    /// Whether the keys typed are the number of rolls a click of the computer's die makes: Enter
+    /// ends the number then, and is not Next.
+    #[must_use]
+    pub fn counting(&self) -> bool {
+        self.at == Step::Enter && self.making.counting()
     }
 
     /// Whether the step's press draws the system's randomness: the Enter step of SLIP-39

@@ -1,16 +1,16 @@
 use faraday_kernel::{Line, Refused, Show, StepFlow, View, Worded};
-use faraday_key_making::{CHOICES, LockRefusal, Press as Making, QuizState};
+use faraday_key_making::{Act, CHOICES, LockRefusal, PerClick, Press as Making, QuizState};
 use faraday_organisms::content::{Block, Content};
 use faraday_organisms::{
     ButtonModel, ChoiceModel, Offered, OptionRow, RevealForm, Shown, StepperModel, Style,
 };
-use faraday_present::aids::Aids;
+use faraday_present::aids::{Aids, DieAid};
 use faraday_present::{ChoiceLine, FlowPress, ShowFlow};
 use faraday_strings::Strings;
 use faraday_text::Text;
 
 use crate::start::Start;
-use crate::{Answer, KeyGen, Own, Press, Refusal, Step, Why};
+use crate::{Answer, Dice, KeyGen, Own, Press, Refusal, Step, Why};
 
 type Pressing = FlowPress<Step, Press>;
 
@@ -465,6 +465,61 @@ impl KeyGen {
     }
 }
 
+impl KeyGen {
+    /// The computer's die beside the dice (`docs/CODEX32.md` §5.6), handed to the host strip: the
+    /// die, Roll (Stop while a click waits for randomness; dimmed once the entries are in), how
+    /// many rolls a click makes and whose rolls they are.
+    fn die_aids(&self, aids: &mut Aids<'_, Pressing>, s: &'static Strings) {
+        let press = |act| FlowPress::Own(Press::Making(Making::Roller(act)));
+        let die = self.making.die();
+        let (label, offered) = if die.rolling() {
+            (s.roller_stop, Offered::Yes(press(Act::Stop)))
+        } else if self.making.die_room() > 0 {
+            (s.roller_roll, Offered::Yes(press(Act::Roll)))
+        } else {
+            (s.roller_roll, Offered::No)
+        };
+        aids.main(Shown::plain(label), Shown::plain(label), offered);
+        let choices = [
+            (s.roller_one, PerClick::One, Act::Per(PerClick::One)),
+            (s.roller_five, PerClick::Five, Act::Per(PerClick::Five)),
+            (s.roller_ten, PerClick::Ten, Act::Per(PerClick::Ten)),
+            (
+                s.roller_to_the_end,
+                PerClick::ToEnd,
+                Act::Per(PerClick::ToEnd),
+            ),
+            (s.roller_number, PerClick::Typed, Act::Count),
+        ];
+        let named = choices
+            .iter()
+            .find(|(_, per, _)| *per == die.per())
+            .map_or(s.roller_one, |(name, _, _)| *name);
+        // Number typed: the number stands in its place.
+        let per = if die.per() == PerClick::Typed && !die.typed().is_empty() {
+            die.typed()
+        } else {
+            named
+        };
+        aids.die(DieAid {
+            face: die.landed(),
+            tumble: self.making.die_tumble(),
+            per: Shown::made(Text::fill(s.host_rolls_per_click, &[per])),
+            choices: choices
+                .into_iter()
+                .map(|(name, per, act)| {
+                    (
+                        Shown::plain(name),
+                        Offered::Yes(press(act)),
+                        per == die.per(),
+                    )
+                })
+                .collect(),
+        });
+        aids.line(Shown::plain(s.roller_by_this_computer));
+    }
+}
+
 impl ShowFlow for KeyGen {
     /// Practice's lines on the Key card, handed to the host strip and never drawn in the card:
     /// what Lock in adds in place of the words made, and after it the sample added (`docs/MODES.md`
@@ -472,6 +527,9 @@ impl ShowFlow for KeyGen {
     fn aids<'s>(&'s self, view: &View<'s>, show: &Show<'s>) -> Aids<'s, Pressing> {
         let s = show.strings();
         let mut aids = Aids::new(view);
+        if self.at == Step::Enter && self.making.die_offered(view) {
+            self.die_aids(&mut aids, s);
+        }
         if let Some(h) = self.handed.as_ref().filter(|_| !self.adding) {
             let (name, fp) = Self::handout_names(h, s);
             aids.line(Shown::made(Text::fill(
@@ -579,7 +637,19 @@ impl ShowFlow for KeyGen {
                 .map_or(Line::Fixed(s.keygen_not_chosen), |way| {
                     Line::Filled(faraday_present::making::way_name(s, way))
                 }),
-            Answer::Entered { have, need } => Line::Filled(Text::fill(
+            // Rolls this computer made say so (`docs/CODEX32.md` §5.6).
+            Answer::Entered {
+                dice: Dice::Simulated,
+                ..
+            } => Line::Fixed(s.roller_entropy_simulated),
+            Answer::Entered {
+                dice: Dice::Both, ..
+            } => Line::Fixed(s.roller_entropy_both),
+            Answer::Entered {
+                have,
+                need,
+                dice: Dice::Yours,
+            } => Line::Filled(Text::fill(
                 s.keygen_entry_count,
                 &[&Text::num(*have as u64), &Text::num(*need as u64)],
             )),

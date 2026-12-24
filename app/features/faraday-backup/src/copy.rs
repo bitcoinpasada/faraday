@@ -28,6 +28,9 @@ pub(crate) enum Of {
     Words(usize),
     /// Seed `i`'s passphrase, written on paper.
     Passphrase(usize),
+    /// Part `.1` of seed `.0`'s Seed XOR set, written on paper: never shown through this, only
+    /// typed back.
+    Part(usize, usize),
 }
 
 impl Of {
@@ -42,7 +45,7 @@ impl Of {
 
     pub(crate) fn seed(self) -> usize {
         match self {
-            Of::Words(i) | Of::Passphrase(i) => i,
+            Of::Words(i) | Of::Passphrase(i) | Of::Part(i, _) => i,
         }
     }
 }
@@ -191,6 +194,8 @@ impl Copy {
                     (Of::Passphrase(_), true) => keys.electrum_extension(place, Reveal::PaperForm),
                     (Of::Words(_), false) => keys.reveal(place, Reveal::CopyByHand),
                     (Of::Passphrase(_), false) => keys.reveal(place, Reveal::Passphrase),
+                    // A part is no text of the key's: the split alone lends it.
+                    (Of::Part(..), _) => return self.close(),
                 };
                 if !text.is_empty() {
                     self.shown = Some((of, SecretText::of(&text)));
@@ -349,7 +354,7 @@ impl Copy {
         self.found = None;
         self.which = None;
         let check = match (of, electrum) {
-            (Of::Words(_), false) => WordCheck::words(count),
+            (Of::Words(_), false) | (Of::Part(..), _) => WordCheck::words(count),
             (Of::Words(_), true) => WordCheck::electrum_words(count),
             (Of::Passphrase(_), false) => WordCheck::passphrase(),
             (Of::Passphrase(_), true) => WordCheck::electrum_extension(),
@@ -371,6 +376,41 @@ impl Copy {
             .as_mut()
             .filter(|(o, _)| *o == of)
             .map(|(_, c)| c)
+    }
+
+    /// The Seed XOR part whose typed check is open, if one is.
+    pub(crate) fn part(&self) -> Option<Of> {
+        let (of, _) = self.check.as_ref()?;
+        matches!(of, Of::Part(..)).then_some(*of)
+    }
+
+    /// The words typed of the part whose check is open, each a word of the English list; `None`,
+    /// and said, where one is on no list.
+    pub(crate) fn part_words(&mut self) -> Option<faraday_word_grid::Indices> {
+        let (Of::Part(..), check) = self.check.as_mut()? else {
+            return None;
+        };
+        match check.grid_mut()?.take_indices() {
+            Ok(typed) => Some(typed),
+            Err(fault) => {
+                self.found = Some(Found::Refused(faraday_present::word_fault(fault)));
+                None
+            }
+        }
+    }
+
+    /// The part typed differs from word `k` on, as `line` says: the words before it stay.
+    pub(crate) fn part_differs(&mut self, k: usize, line: Text, cx: &Ctx<'_>) {
+        if let Some((_, check)) = self.check.as_mut() {
+            check.wrong(k, line.clone(), cx);
+        }
+        self.found = Some(Found::Differs(line));
+    }
+
+    /// The check closes, what was typed wiped: the part matched, as its row says.
+    pub(crate) fn part_done(&mut self) {
+        self.check = None;
+        self.found = None;
     }
 
     /// What the last comparison found.
@@ -427,6 +467,9 @@ impl Copy {
             return false;
         };
         let found = match of {
+            // A part is compared by the flow, which holds the parts or their fingerprints
+            // (`part_typed`): here only whether every word is in.
+            Of::Part(..) => return check.taken() >= check.count(),
             Of::Words(_) => {
                 if check.taken() < check.count() {
                     return false;
@@ -515,9 +558,8 @@ impl AtLock for Copy {
 impl crate::BackUp {
     /// The copy item whose card is open, if one is.
     pub(crate) fn open_copy(&self) -> Option<Of> {
-        self.open_row()
-            .and_then(|n| self.rows().get(n))
-            .and_then(|r| Of::item(r.item))
+        let item = self.open_row().and_then(|n| self.rows().get(n))?.item;
+        self.copy().part().or_else(|| Of::item(item))
     }
 
     /// Where the key of `of`'s seed is in the key store, if it is loaded.
@@ -557,7 +599,15 @@ impl crate::BackUp {
         }
         let place = self.copy_place(of, &cx.view);
         if self.copy_mut().compare(of, place, cx) {
-            self.copy_matched(of, &cx.view);
+            self.copy_whole(of, cx);
+        }
+    }
+
+    /// What was typed into the check of `of` is whole: a copy that matched, or a part to compare.
+    fn copy_whole(&mut self, of: Of, cx: &Ctx<'_>) {
+        match of {
+            Of::Part(seed, j) => self.part_typed(seed, j, cx),
+            Of::Words(_) | Of::Passphrase(_) => self.copy_matched(of, &cx.view),
         }
     }
 
@@ -579,6 +629,13 @@ impl crate::BackUp {
                 }
                 let words = self.shape().words(i);
                 self.copy_settle(of, view, words);
+            }
+            Of::Part(i, j) => {
+                let marks = self.marks_mut();
+                if !marks.parts.contains(&(i, j)) {
+                    marks.parts.push((i, j));
+                }
+                self.copy_settle(of, view, faraday_plan::What::xor_part(i, j));
             }
         }
     }
@@ -617,7 +674,7 @@ impl crate::BackUp {
                 .mapped()
                 .map(|m| faraday_plan::copy_forms_on(m, i))
                 .unwrap_or_default(),
-            Of::Passphrase(_) => faraday_plan::CopyForms::default(),
+            Of::Passphrase(_) | Of::Part(..) => faraday_plan::CopyForms::default(),
         }
     }
 
@@ -735,7 +792,7 @@ impl crate::BackUp {
         };
         let place = self.copy_place(of, &cx.view);
         if self.copy_mut().key(of, key, place, cx) {
-            self.copy_matched(of, &cx.view);
+            self.copy_whole(of, cx);
         }
     }
 
@@ -750,8 +807,8 @@ impl crate::BackUp {
         }
         // A candidate picked can take the last word.
         let place = self.copy_place(of, &cx.view);
-        if matches!(of, Of::Words(_)) && self.copy_mut().compare(of, place, cx) {
-            self.copy_matched(of, &cx.view);
+        if !matches!(of, Of::Passphrase(_)) && self.copy_mut().compare(of, place, cx) {
+            self.copy_whole(of, cx);
         }
     }
 }

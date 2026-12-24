@@ -14,6 +14,9 @@
 )]
 
 mod check;
+mod die;
+#[cfg(test)]
+mod die_tests;
 mod gate;
 mod quiz;
 mod read;
@@ -26,12 +29,13 @@ mod way;
 mod working;
 
 pub use check::{Caution, Counts};
+pub use faraday_dice::{Act, PerClick, Roller, Sim};
 pub use faraday_entropy::Source;
 pub use gate::{LockRefusal, add_key, lock_refusal};
 pub use quiz::{CHOICES, Quiz, QuizState, WordList};
 pub use read::Read;
 pub use shares::{MOST_SHARES, SHARE_COUNTS};
 pub use state::{CARD_COUNTS, COUNTS, Finished, Note, State};
-pub use update::{Msg, Press, ask_order, deal, press_of_key, update};
+pub use update::{Msg, Press, ask_order, deal, press_of_key, tick, update};
 pub use way::{Group, MEMBERS, WAYS, Way};
 pub use working::{Cell, WordWork, Working};

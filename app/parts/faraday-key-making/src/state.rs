@@ -110,6 +110,8 @@ pub struct State {
     /// The key is made as SLIP-39 shares rather than words: the shape of the split, the master
     /// secret and the shares. None for BIP-39 words.
     sharing: Option<Sharing>,
+    /// The computer's die beside the dice (New key on Faraday Demo, in Practice).
+    pub(crate) die: crate::die::Die,
 }
 
 impl State {
@@ -147,6 +149,7 @@ impl State {
             words_page: false,
             page_opened: 0,
             sharing: None,
+            die: crate::die::Die::default(),
         }
     }
 
@@ -805,6 +808,7 @@ impl State {
 
     /// Forgets every entry and the words made.
     pub fn clear_entries(&mut self) {
+        self.die.reset();
         self.dice.clear();
         self.coins.clear();
         self.cards.clear();
@@ -856,6 +860,7 @@ impl State {
     pub fn clear_active(&mut self) {
         self.reopen_last();
         self.forget_made();
+        self.die.reset();
         match self.source() {
             Source::Dice if self.by_die() => self.coins.clear(),
             Source::Dice => self.dice.clear(),
@@ -905,6 +910,9 @@ impl State {
             }
             Source::Device | Source::SeedXor | Source::Camera | Source::Mix => {}
         }
+        // A roll taken back is not the die's any more.
+        let len = self.progress().0;
+        self.die.roller.trim(len);
         self.note = None;
     }
 
@@ -1287,6 +1295,7 @@ impl AtLock for State {
         self.mix = [false; MEMBERS.len()];
         self.locked = false;
         self.typing = None;
+        self.die.asked = false;
         AtLock::at_lock(&mut self.pass);
     }
 }

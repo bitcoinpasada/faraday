@@ -226,12 +226,28 @@ impl Answers {
     /// ([`notes_after_new_parts`], called with the old set read first).
     pub fn make_new_parts(&mut self, shape: &Shape, i: usize, new: Xor) -> Option<()> {
         self.replace_xor(i, new)?;
-        let fresh: Vec<What> = self
+        self.place_parts(shape, i);
+        Some(())
+    }
+
+    /// The first Seed XOR set of seed `new.seed`, just made: it is the plan's set, each part placed
+    /// on paper, one to a place. A set the plan has for the seed stays. Nothing of another seed
+    /// changes.
+    pub fn first_parts(&mut self, shape: &Shape, new: Xor) {
+        let i = new.seed;
+        if self.xor(i).is_none() {
+            self.set_xor(shape, i, Some(new));
+        }
+        self.place_parts(shape, i);
+    }
+
+    /// Each part of seed `i`'s current set placed on paper; one already placed stays where it is.
+    fn place_parts(&mut self, shape: &Shape, i: usize) {
+        let parts: Vec<What> = self
             .xor(i)
             .map(|x| (0..x.n()).map(|j| What::xor_part(i, j)).collect())
             .unwrap_or_default();
-        sets::place_pieces(self, shape, fresh);
-        Some(())
+        sets::place_pieces(self, shape, parts);
     }
 
     /// I destroyed it: the kept old part of seed `i` with fingerprint
@@ -519,6 +535,35 @@ mod tests {
         for j in 0..3 {
             assert!(on.contains(&What::xor_part(0, j)));
         }
+    }
+
+    /// Invariant: A seed's first Seed XOR set is the plan's with each part placed, and nothing of another seed changes: a part of the other seed taken off the plan stays off.
+    /// Regression: The first set was taken by bringing every seed in step with its key, which put back what the person had taken off for another seed.
+    /// Owner: domain
+    #[test]
+    fn a_first_set_changes_nothing_of_another_seed() {
+        let mut sh = shape();
+        let other = Seed {
+            name: Text::of("b"),
+            ..sh.seeds[0].clone()
+        };
+        sh.seeds.push(other);
+        sh.keys = 2;
+        let mut a = Answers::defaults(&sh);
+        // The first seed has a set none of whose parts the plan places.
+        a.set_xor(&sh, 0, Some(set(2, 1)));
+        let mut new = set(3, 2);
+        new.seed = 1;
+        a.first_parts(&sh, new.clone());
+        assert_eq!(a.xor(0), Some(&set(2, 1)));
+        assert_eq!(a.xor(1), Some(&new));
+        let map = stored_map(&sh, &a);
+        let on = |i, j| {
+            let part = What::xor_part(i, j);
+            map.iter().any(|s| s.holds.iter().any(|(w, _)| *w == part))
+        };
+        assert!((0..3).all(|j| on(1, j)));
+        assert!(!on(0, 0) && !on(0, 1));
     }
 
     /// Invariant: The checklist's Seed XOR parts item is for the new set only: kept old parts make no item of their own.

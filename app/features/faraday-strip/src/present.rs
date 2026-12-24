@@ -219,9 +219,12 @@ fn bar<'s>(state: &State, view: &View<'s>, s: &'static Strings) -> StripModel<'s
         scroll_key: state.scrolled(),
         focus: state.focused(),
         drop: state.dragged(),
-        menu_open: matches!(state.menu(), Some(Menu::Size | Menu::Sticks | Menu::More)),
+        menu_open: matches!(
+            state.menu(),
+            Some(Menu::Size | Menu::Sticks | Menu::More | Menu::Rolls)
+        ),
         menu_away: match state.menu() {
-            Some(menu @ (Menu::Size | Menu::Sticks | Menu::More)) => {
+            Some(menu @ (Menu::Size | Menu::Sticks | Menu::More | Menu::Rolls)) => {
                 match gate(state, view, Press::Menu(menu)) {
                     Offered::Yes(p) => Some(p),
                     _ => None,
@@ -241,6 +244,17 @@ fn bar<'s>(state: &State, view: &View<'s>, s: &'static Strings) -> StripModel<'s
                 state.menu() == Some(Menu::More),
             )),
             more_drawn: state.menu_drawn() == Some(Menu::More),
+            die: None,
+            rolls: Some(button(
+                state,
+                view,
+                Shown::plain(""),
+                Style::Tonal,
+                Press::Menu(Menu::Rolls),
+                state.menu() == Some(Menu::Rolls),
+            )),
+            choices: Vec::new(),
+            rolls_drawn: state.menu_drawn() == Some(Menu::Rolls),
         },
     }
 }

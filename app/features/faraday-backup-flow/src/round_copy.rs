@@ -304,6 +304,20 @@ impl BackupFlow {
         self.read_next()
     }
 
+    /// The person moved the record told by `name` into the open vault of identifier `salt`. Where
+    /// the flow has noted what that vault held before the backup, this is the person's too, over a
+    /// lock as the rest is: no copy takes it out (`main`'s `held_before_add`). A vault with no such
+    /// list yet is read whole at the first copy into it.
+    pub(crate) fn moved_in(&mut self, salt: [u8; 32], name: &Text) {
+        let before = self.wallet.as_mut().map(|w| w.before.iter_mut());
+        let held = before.and_then(|mut all| all.find(|(s, _)| *s == salt));
+        if let Some((_, held)) = held
+            && !held.contains(name)
+        {
+            held.push(name.clone());
+        }
+    }
+
     /// What the copy wrote into the vaults `into`, for the rounds after it: what each holds of the
     /// plan, what it held before the backup first put anything in it, kept from the first copy, and
     /// the keys another wallet there names, as they are now.

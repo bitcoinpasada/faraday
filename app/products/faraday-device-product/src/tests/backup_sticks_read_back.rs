@@ -248,6 +248,26 @@ pub(super) fn vault_files(next: &Run) -> Vec<Vec<String>> {
         .collect()
 }
 
+/// Lock and write pressed on a plan that keeps the words on paper, and the passphrase and the
+/// wallet's description in the vault "Home".
+pub(super) fn locked_with_the_passphrase_alone() -> Run {
+    let mut run = at_the_plan_with_a_passphrase();
+    board(&mut run, BoardPress::Plan(Ready::PaperAndVault));
+    board(&mut run, BoardPress::Customize);
+    let vault = Zone::Vault(0, 0, 0);
+    board(&mut run, BoardPress::Off(vault, Thing::Seed(0)));
+    add(&mut run, Thing::Pass(0), vault);
+    off_the_paper(&mut run);
+    words_on_paper_checked(&mut run);
+    open(&mut run, Item::Vault(0));
+    for _ in 0..3 {
+        forward(&mut run);
+    }
+    open(&mut run, Item::Sticks);
+    forward(&mut run);
+    run
+}
+
 /// Invariant: With the words on paper and the passphrase alone in a vault, the vault file on the stick holds the passphrase and no words.
 /// Regression: Save into had no writer for a passphrase kept alone, so the item read done, the stick was written, and the passphrase was in no backup.
 /// Owner: app

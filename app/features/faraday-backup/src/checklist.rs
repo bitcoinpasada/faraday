@@ -121,8 +121,8 @@ pub(crate) struct Marks {
 /// read against.
 #[derive(Clone, Copy)]
 pub(crate) struct Asks<'a> {
-    /// How many parts seed `i`'s Seed XOR set has, none where it has no set.
-    pub(crate) parts: &'a [usize],
+    /// The plan's answers: its current Seed XOR set of a seed says how many parts are checked.
+    pub(crate) plan: &'a Answers,
     /// The strings of seed `i`'s codex32 set placed on paper.
     pub(crate) paper: &'a [Vec<usize>],
     /// What checking seed `i`'s copies by hand asks for, by the forms the plan copies it in.
@@ -134,7 +134,7 @@ pub(crate) struct Asks<'a> {
 /// Whether item `item` is done, by what the person did against what the plan now asks.
 pub(crate) fn done(item: Item, marks: &Marks, asks: Asks<'_>) -> bool {
     let Asks {
-        parts,
+        plan,
         paper,
         copies,
         vaults,
@@ -151,7 +151,7 @@ pub(crate) fn done(item: Item, marks: &Marks, asks: Asks<'_>) -> bool {
         }
         Item::Passphrase(i) => marks.phrased.contains(&i),
         Item::Parts(i) => {
-            let n = parts.get(i).copied().unwrap_or(0);
+            let n = plan.xor(i).map_or(0, |x| x.parts.len());
             n > 0 && (0..n).all(|j| marks.parts.contains(&(i, j)))
         }
         Item::ShowDescriptor => marks.shown,

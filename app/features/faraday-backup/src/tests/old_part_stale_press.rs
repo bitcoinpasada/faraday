@@ -14,7 +14,7 @@ fn still_kept_on_a_part_no_longer_kept_marks_nothing() {
     let view = TestView::device();
     let held = held("Spending", true, 2);
     let cx = on(&view, &held);
-    let mut state = split_again(&cx, &[[[7, 7, 7, 7], [8, 8, 8, 8]]]);
+    let mut state = split_again(&cx, 1);
     let (a, b) = (Old::Part(0, OLD_A), Old::Part(0, OLD_B));
     let _ = press_drawn(&mut state, &cx, false, destroyed(a));
     let _ = press_bar(&mut state, &cx, still_kept(a));

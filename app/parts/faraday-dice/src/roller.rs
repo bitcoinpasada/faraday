@@ -187,6 +187,11 @@ impl Roller {
         self.left > 0 || matches!(self.stage, Stage::Tumble(_))
     }
 
+    /// The face of the last value landed, 1 to 6 (0: none yet).
+    pub fn landed(&self) -> u8 {
+        self.face
+    }
+
     /// The face the die shows: the tumbling one, else the last landed
     /// (0: none yet).
     pub fn shown(&self) -> u8 {
@@ -194,6 +199,14 @@ impl Roller {
             self.shown
         } else {
             self.face
+        }
+    }
+
+    /// When the click the die tumbles for was made, ms; none at rest.
+    pub fn tumbling_since(&self) -> Option<u64> {
+        match self.stage {
+            Stage::Tumble(since) => Some(since),
+            Stage::Idle => None,
         }
     }
 
